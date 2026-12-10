@@ -1,21 +1,8 @@
 import { NextResponse } from 'next/server';
 import { hash } from 'bcryptjs';
 import { auth } from '../../../../lib/auth.js';
+import { roleDepartments } from '../../../../lib/staffRoles.js';
 import { prisma } from 'afya-kakuma-db';
-
-const roleDepartments = {
-  CHW: ['registration'],
-  Clinician: ['consultation'],
-  Pharmacist: ['pharmacy'],
-  LabTechnician: ['laboratory'],
-  Nutritionist: ['nutrition'],
-  MHPSCounselor: ['mental-health'],
-  HMISClerk: ['reporting'],
-  WardNurse: ['maternity', 'pediatric', 'male-ward', 'female-ward'],
-  SupplyChainOfficer: ['pharmacy'],
-  CampHealthCoordinator: ['all'],
-  Admin: ['admin'],
-};
 
 const publicStaffFields = {
   id: true,
@@ -24,6 +11,7 @@ const publicStaffFields = {
   role: true,
   department: true,
   status: true,
+  deactivationReason: true,
   createdAt: true,
 };
 

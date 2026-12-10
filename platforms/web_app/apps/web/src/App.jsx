@@ -93,6 +93,11 @@ function App() {
   const [showBillingCatalog, setShowBillingCatalog] = useState(false);
   const [staffAccounts, setStaffAccounts] = useState([]);
   const [staffError, setStaffError] = useState('');
+  const [passwordError, setPasswordError] = useState('');
+  const [editingStaff, setEditingStaff] = useState(null);
+  const [passwordStaff, setPasswordStaff] = useState(null);
+  const [staffActionPending, setStaffActionPending] = useState(false);
+  const [passwordPending, setPasswordPending] = useState(false);
   const [catalogItems, setCatalogItems] = useState([]);
   const [catalogError, setCatalogError] = useState('');
   const [catalogPending, setCatalogPending] = useState(false);
@@ -433,6 +438,29 @@ function App() {
     });
     return result;
   }, [patients]);
+  const currentDate = new Date();
+  const currentMonthAppointments = patients.filter((patient) => {
+    if (!patient.appointmentId) return false;
+    const scheduledDate = new Date(patient.createdAt);
+    return scheduledDate.getFullYear() === currentDate.getFullYear()
+      && scheduledDate.getMonth() === currentDate.getMonth();
+  });
+  const monthDayCount = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0).getDate();
+  const calendarDays = [
+    ...Array.from({ length: new Date(currentDate.getFullYear(), currentDate.getMonth(), 1).getDay() }, () => null),
+    ...Array.from({ length: monthDayCount }, (_, index) => index + 1),
+  ];
+  const appointmentDays = new Set(currentMonthAppointments.map((patient) => new Date(patient.createdAt).getDate()));
+  const activePatientCount = patients.filter((patient) => patient.department !== 'discharged').length;
+  const inpatientCount = counts.maternity + counts.pediatric + counts['male-ward'] + counts['female-ward'];
+  const serviceGroups = [
+    { label: 'Registration', count: counts.registration, tone: 'teal' },
+    { label: 'Consultation', count: counts.consultation, tone: 'blue' },
+    { label: 'Laboratory', count: counts.laboratory, tone: 'amber' },
+    { label: 'Pharmacy', count: counts.pharmacy, tone: 'coral' },
+    { label: 'Inpatient', count: inpatientCount, tone: 'deep' },
+  ];
+  const largestServiceGroup = Math.max(1, ...serviceGroups.map(({ count }) => count));
 
   function changePatient(patientId, changes, eventLabel) {
     setPatients((current) => current.map((patient) => {
@@ -730,70 +758,71 @@ function App() {
         return;
       }
 
-      async function openBillingCatalog() {
-        setCatalogError('');
-        try {
-          const response = await fetch('/api/billing/catalog');
-          const data = await response.json();
-          if (!response.ok) throw new Error(data.error || 'Unable to load billing catalogue');
-          setCatalogItems(data.items);
-          setShowBillingCatalog(true);
-        } catch (error) {
-          setCatalogError(error.message || 'Unable to load billing catalogue');
-          setShowBillingCatalog(true);
-        }
-      }
-
-      async function createCatalogItem(event) {
-        event.preventDefault();
-        setCatalogPending(true);
-        setCatalogError('');
-        try {
-          const response = await fetch('/api/billing/catalog', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              category: catalogCategory,
-              itemName: catalogName,
-              unitPrice: catalogPrice === '' ? null : catalogPrice,
-            }),
-          });
-          const data = await response.json();
-          if (!response.ok) throw new Error(data.error || 'Unable to add price catalogue item');
-          setCatalogItems((current) => [...current, data.item].sort((a, b) => a.category.localeCompare(b.category) || a.itemName.localeCompare(b.itemName)));
-          setCatalogName('');
-          setCatalogPrice('');
-          setNotice(`${data.item.itemName} added to prices`);
-        } catch (error) {
-          setCatalogError(error.message || 'Unable to add price catalogue item');
-        } finally {
-          setCatalogPending(false);
-        }
-      }
-
-      async function updateCatalogItem(item, changes) {
-        setCatalogPending(true);
-        setCatalogError('');
-        try {
-          const response = await fetch(`/api/billing/catalog/${encodeURIComponent(item.id)}`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(changes),
-          });
-          const data = await response.json();
-          if (!response.ok) throw new Error(data.error || 'Unable to update billing catalogue item');
-          setCatalogItems((current) => current.map((entry) => entry.id === item.id ? data.item : entry));
-          setNotice(`${item.itemName} price updated`);
-        } catch (error) {
-          setCatalogError(error.message || 'Unable to update billing catalogue item');
-        } finally {
-          setCatalogPending(false);
-        }
-      }
       setStaffAccounts(data.staff);
       setShowStaffModal(true);
     } catch {
       setNotice('Authentication service is unavailable');
+    }
+  }
+
+  async function openBillingCatalog() {
+    setCatalogError('');
+    try {
+      const response = await fetch('/api/billing/catalog');
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Unable to load billing catalogue');
+      setCatalogItems(data.items);
+      setShowBillingCatalog(true);
+    } catch (error) {
+      setCatalogError(error.message || 'Unable to load billing catalogue');
+      setShowBillingCatalog(true);
+    }
+  }
+
+  async function createCatalogItem(event) {
+    event.preventDefault();
+    setCatalogPending(true);
+    setCatalogError('');
+    try {
+      const response = await fetch('/api/billing/catalog', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          category: catalogCategory,
+          itemName: catalogName,
+          unitPrice: catalogPrice === '' ? null : catalogPrice,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Unable to add price catalogue item');
+      setCatalogItems((current) => [...current, data.item].sort((a, b) => a.category.localeCompare(b.category) || a.itemName.localeCompare(b.itemName)));
+      setCatalogName('');
+      setCatalogPrice('');
+      setNotice(`${data.item.itemName} added to prices`);
+    } catch (error) {
+      setCatalogError(error.message || 'Unable to add price catalogue item');
+    } finally {
+      setCatalogPending(false);
+    }
+  }
+
+  async function updateCatalogItem(item, changes) {
+    setCatalogPending(true);
+    setCatalogError('');
+    try {
+      const response = await fetch(`/api/billing/catalog/${encodeURIComponent(item.id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(changes),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Unable to update billing catalogue item');
+      setCatalogItems((current) => current.map((entry) => entry.id === item.id ? data.item : entry));
+      setNotice(`${item.itemName} price updated`);
+    } catch (error) {
+      setCatalogError(error.message || 'Unable to update billing catalogue item');
+    } finally {
+      setCatalogPending(false);
     }
   }
 
@@ -818,6 +847,70 @@ function App() {
       formElement.reset();
     } catch {
       setStaffError('Authentication service is unavailable');
+    }
+  }
+
+  function startEditingStaff(staff) {
+    setStaffError('');
+    setEditingStaff({ ...staff });
+  }
+
+  async function saveStaffEdits(event) {
+    event.preventDefault();
+    if (!editingStaff) return;
+    setStaffActionPending(true);
+    setStaffError('');
+    try {
+      const response = await fetch(`/api/staff/${encodeURIComponent(editingStaff.id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: editingStaff.name,
+          email: editingStaff.email,
+          role: editingStaff.role,
+          department: editingStaff.department,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Unable to update staff account');
+      setStaffAccounts((current) => current.map((account) => account.id === data.user.id ? data.user : account));
+      setEditingStaff(null);
+      setNotice(`Account updated for ${data.user.name}`);
+    } catch (error) {
+      setStaffError(error.message || 'Unable to update staff account');
+    } finally {
+      setStaffActionPending(false);
+    }
+  }
+
+  async function changeStaffPassword(event) {
+    event.preventDefault();
+    if (!passwordStaff) return;
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    const password = form.get('password');
+    if (password !== form.get('confirmPassword')) {
+      setPasswordError('The passwords do not match');
+      return;
+    }
+
+    setPasswordPending(true);
+    setPasswordError('');
+    try {
+      const response = await fetch(`/api/staff/${encodeURIComponent(passwordStaff.id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Unable to change password');
+      setPasswordStaff(null);
+      setNotice(`Password changed for ${passwordStaff.name || passwordStaff.email}`);
+      formElement.reset();
+    } catch (error) {
+      setPasswordError(error.message || 'Unable to change password');
+    } finally {
+      setPasswordPending(false);
     }
   }
 
@@ -875,9 +968,16 @@ function App() {
           <span><strong>Afya Kakuma</strong><small>Care operations</small></span>
         </a>
         {isAdmin && <button className={`nav-item ${currentDepartment === 'all' ? 'active' : ''}`} onClick={() => setDepartmentFilter('all')}>
-          <span className="nav-symbol">▦</span><span>Patient flow</span><span className="nav-count">{patients.filter((patient) => patient.department !== 'discharged').length}</span>
+          <span className="nav-symbol">▦</span><span>Admin dashboard</span><span className="nav-count">{activePatientCount}</span>
         </button>}
-        <div className="nav-scroll">
+        {isAdmin && <div className="sidebar-admin-actions" aria-label="Administration">
+          <p className="nav-heading">Administration</p>
+          <button className="nav-item" onClick={openStaffAccounts}><span className="nav-symbol">♙</span><span>User management</span></button>
+          <button className="nav-item" onClick={openBillingCatalog}><span className="nav-symbol">K</span><span>Prices</span></button>
+          <button className="nav-item" onClick={() => document.getElementById('billing-report')?.scrollIntoView({ behavior: 'smooth' })}><span className="nav-symbol">▤</span><span>Billing report</span></button>
+          <button className="nav-item" onClick={() => signOut({ redirect: false })}><span className="nav-symbol">↪</span><span>Sign out</span></button>
+        </div>}
+        {!isAdmin && <div className="nav-scroll">
           {groupedDepartments.map((group) => (
             <section className="nav-group" key={group}>
               <p className="nav-heading">{group}</p>
@@ -888,28 +988,58 @@ function App() {
               ))}
             </section>
           ))}
-        </div>
+        </div>}
         <div className="sidebar-footer"><span className="online-dot" /> Local workspace <span className="offline-tag">Offline ready</span></div>
       </aside>
 
       <main className="main-area" id="workspace">
         <header className="topbar">
-          <div className="breadcrumb">Facility <span>/</span> <strong>{currentDepartment === 'all' ? 'Patient flow' : departmentName(currentDepartment)}</strong></div>
-          <div className="topbar-right"><span className="staff-identity">{user.name || user.email}<small>{user.role}</small></span><span className="today-label">{new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date())}</span>{isAdmin && <><button className="secondary-button staff-manage-button" onClick={openStaffAccounts}>User management</button><button className="secondary-button staff-manage-button" onClick={openBillingCatalog}>Prices</button></>}{canViewBilling && <button className="secondary-button staff-manage-button" onClick={() => document.getElementById('billing-report')?.scrollIntoView({ behavior: 'smooth' })}>Billing report</button>}<button className="secondary-button signout-button" onClick={() => signOut({ redirect: false })}>Sign out</button></div>
+          <div className="breadcrumb">Facility <span>/</span> <strong>{currentDepartment === 'all' && isAdmin ? 'Admin dashboard' : currentDepartment === 'all' ? 'Patient flow' : departmentName(currentDepartment)}</strong></div>
+          <div className="topbar-right"><span className="staff-identity">{user.name || user.email}<small>{user.role}</small></span><span className="today-label">{new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date())}</span>{isAdmin ? <div className="admin-topbar-actions"><button className="secondary-button staff-manage-button" onClick={openStaffAccounts}>User management</button><button className="secondary-button staff-manage-button" onClick={openBillingCatalog}>Prices</button><button className="secondary-button staff-manage-button" onClick={() => document.getElementById('billing-report')?.scrollIntoView({ behavior: 'smooth' })}>Billing report</button><button className="secondary-button signout-button" onClick={() => signOut({ redirect: false })}>Sign out</button></div> : <>{canViewBilling && <button className="secondary-button staff-manage-button" onClick={() => document.getElementById('billing-report')?.scrollIntoView({ behavior: 'smooth' })}>Billing report</button>}<button className="secondary-button signout-button" onClick={() => signOut({ redirect: false })}>Sign out</button></>}</div>
         </header>
 
         <div className="page-content">
           <div className="page-title-row">
-            <div><p className="eyebrow">{isAdmin ? 'HOSPITAL OPERATIONS' : `${user.role.toUpperCase()} DASHBOARD`}</p><h1>{currentDepartment === 'all' ? 'Patient flow' : departmentName(currentDepartment)}</h1><p className="page-subtitle">{isAdmin ? 'Registration, care routing and department handoffs in one place.' : `Your assigned ${departmentName(currentDepartment).toLowerCase()} queue and patient handoffs.`}</p></div>
-            {(isAdmin || currentDepartment === 'registration') && <button className="primary-button" onClick={() => setShowRegistration(true)}><span aria-hidden="true">+</span> Register patient</button>}
+            <div><p className="eyebrow">{isAdmin ? 'HOSPITAL OPERATIONS' : `${user.role.toUpperCase()} DASHBOARD`}</p><h1>{isAdmin && currentDepartment === 'all' ? 'Admin Dashboard' : currentDepartment === 'all' ? 'Patient flow' : departmentName(currentDepartment)}</h1><p className="page-subtitle">{isAdmin && currentDepartment === 'all' ? 'A live overview of facility activity, appointments and care teams.' : isAdmin ? 'Registration, care routing and department handoffs in one place.' : `Your assigned ${departmentName(currentDepartment).toLowerCase()} queue and patient handoffs.`}</p></div>
+            {!isAdmin && currentDepartment === 'registration' && <button className="primary-button" onClick={() => setShowRegistration(true)}><span aria-hidden="true">+</span> Register patient</button>}
           </div>
 
-          <section className="metric-row" aria-label="Hospital activity summary">
-            <Metric label={isAdmin ? 'Active visits' : 'Patients in queue'} value={isAdmin ? patients.filter((patient) => patient.department !== 'discharged').length : visiblePatients.length} tone="teal" />
-            <Metric label={isAdmin ? 'Awaiting assignment' : 'Urgent cases'} value={isAdmin ? counts.registration : visiblePatients.filter((patient) => patient.acuity === 'Urgent' || patient.acuity === 'Emergency').length} tone="amber" />
-            <Metric label={isAdmin ? 'In consultation' : 'Waiting handoff'} value={isAdmin ? counts.consultation : visiblePatients.filter((patient) => patient.status.toLowerCase().includes('waiting') || patient.status.toLowerCase().includes('ready')).length} tone="blue" />
-            <Metric label={isAdmin ? 'Inpatient' : 'New today'} value={isAdmin ? counts.maternity + counts.pediatric + counts['male-ward'] + counts['female-ward'] : visiblePatients.filter((patient) => new Date(patient.createdAt).toDateString() === new Date().toDateString()).length} tone="coral" />
-          </section>
+          {isAdmin && currentDepartment === 'all' ? <>
+            <section className="admin-stat-grid" aria-label="Facility summary">
+              <AdminStat label="Active patients" value={activePatientCount} note="Across all departments" tone="teal" icon="♧" />
+              <AdminStat label="Clinicians" value={clinicians.length} note="Available in the facility" tone="amber" icon="✚" />
+              <AdminStat label="Appointments" value={currentMonthAppointments.length} note="Scheduled this month" tone="blue" icon="▦" />
+              <AdminStat label="Revenue" value={formatKES(billingReport.totalCharges)} note="Recorded medicine and lab charges" tone="coral" icon="K" />
+            </section>
+            <section className="admin-analytics-grid" aria-label="Facility analytics">
+              <article className="admin-analytics-card service-chart-card">
+                <div className="admin-card-heading"><div><p className="eyebrow">LIVE WORKLOAD</p><h2>Patient flow by department</h2><p>Active visits currently in each service</p></div><span className="live-indicator"><i /> Live</span></div>
+                <div className="service-chart" role="img" aria-label={serviceGroups.map(({ label, count }) => `${label}: ${count}`).join(', ')}>
+                  {serviceGroups.map(({ label, count, tone }) => <div className="service-bar-column" key={label}>
+                    <strong>{count}</strong>
+                    <div className="service-bar-track"><span className={`service-bar service-bar-${tone}`} style={{ height: `${Math.max(5, (count / largestServiceGroup) * 112)}px` }} /></div>
+                    <small>{label}</small>
+                  </div>)}
+                </div>
+                <div className="service-chart-legend"><span><i className="legend-teal" /> Active visits</span><span>{activePatientCount} patients total</span></div>
+              </article>
+              <article className="admin-analytics-card appointment-calendar-card">
+                <div className="admin-card-heading"><div><p className="eyebrow">SCHEDULE</p><h2>Appointments</h2><p>{new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(currentDate)}</p></div><span className="calendar-count">{currentMonthAppointments.length} this month</span></div>
+                <div className="calendar-grid" aria-label={`Appointment calendar for ${new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(currentDate)}`}>
+                  {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => <span className="calendar-weekday" key={day}>{day}</span>)}
+                  {calendarDays.map((day, index) => day
+                    ? <span className={`calendar-day${day === currentDate.getDate() ? ' is-today' : ''}${appointmentDays.has(day) ? ' has-appointment' : ''}`} key={day} aria-label={`${day}${appointmentDays.has(day) ? ', appointment scheduled' : ''}`}>{day}{appointmentDays.has(day) && <i />}</span>
+                    : <span className="calendar-day is-empty" key={`empty-${index}`} aria-hidden="true" />)}
+                </div>
+                <div className="calendar-footer"><span><i /> Appointment scheduled</span><strong>{currentMonthAppointments.length} total</strong></div>
+              </article>
+            </section>
+          </> : <section className="metric-row" aria-label="Hospital activity summary">
+            <Metric label="Patients in queue" value={visiblePatients.length} tone="teal" />
+            <Metric label="Urgent cases" value={visiblePatients.filter((patient) => patient.acuity === 'Urgent' || patient.acuity === 'Emergency').length} tone="amber" />
+            <Metric label="Waiting handoff" value={visiblePatients.filter((patient) => patient.status.toLowerCase().includes('waiting') || patient.status.toLowerCase().includes('ready')).length} tone="blue" />
+            <Metric label="New today" value={visiblePatients.filter((patient) => new Date(patient.createdAt).toDateString() === new Date().toDateString()).length} tone="coral" />
+          </section>}
 
           <div className="workspace-grid">
             <section className="queue-panel">
@@ -947,7 +1077,7 @@ function App() {
                 {selectedPatient.doctor && <div className="assigned-doctor"><span className="doctor-avatar">DR</span><span><small>Referring clinician</small><strong>{selectedPatient.doctor} · {selectedPatient.room}</strong></span></div>}
                 <div className="workflow-actions">{renderActions()}</div>
                 <div className="history-block"><h3>Visit activity</h3>{selectedPatient.history.slice(0, 4).map((item, index) => <div className="history-item" key={`${item.time}-${index}`}><span className="history-line" /><div><strong>{item.label}</strong><small>{new Date(item.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small></div></div>)}</div>
-              </> : <div className="selection-empty"><span>↖</span><h2>Select a patient</h2><p>Choose someone in the queue to review their visit and continue care routing.</p>{(isAdmin || currentDepartment === 'registration') && <button className="secondary-button" onClick={() => setShowRegistration(true)}>Register new patient</button>}</div>}
+              </> : <div className="selection-empty"><span>↖</span><h2>Select a patient</h2><p>Choose someone in the queue to review their visit and continue care routing.</p>{!isAdmin && currentDepartment === 'registration' && <button className="secondary-button" onClick={() => setShowRegistration(true)}>Register new patient</button>}</div>}
             </aside>
           </div>
           {canViewBilling && <section className="billing-report" id="billing-report">
@@ -980,7 +1110,7 @@ function App() {
         </div>
       </main>
 
-      {showRegistration && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowRegistration(false); }}>
+      {showRegistration && !isAdmin && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowRegistration(false); }}>
         <section className="registration-modal" role="dialog" aria-modal="true" aria-labelledby="registration-heading">
           <div className="modal-heading"><div><p className="eyebrow">FRONT DESK</p><h2 id="registration-heading">Register and assign patient</h2></div><button className="icon-button" aria-label="Close registration" onClick={() => setShowRegistration(false)}>×</button></div>
           {registrationError && <p className="form-error" role="alert">{registrationError}</p>}
@@ -1005,7 +1135,90 @@ function App() {
           </form>
         </section>
       </div>}
-      {showStaffModal && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowStaffModal(false); }}><section className="registration-modal staff-modal" role="dialog" aria-modal="true" aria-labelledby="staff-heading"><div className="modal-heading"><div><p className="eyebrow">ADMINISTRATION</p><h2 id="staff-heading">User management</h2></div><button className="icon-button" aria-label="Close user management" onClick={() => setShowStaffModal(false)}>×</button></div>{staffError && <p className="form-error" role="alert">{staffError}</p>}<div className="staff-list">{staffAccounts.map((staff) => { const isCurrentUser = staff.id === user.id; return <div className="staff-row" key={staff.id}><span className="staff-initials">{(staff.name || staff.email).split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()}</span><span><strong>{staff.name || staff.email}</strong><small>{staff.email} · {staff.role} · {departmentName(staff.department)}</small></span><span className={`staff-status ${staff.status === 'Inactive' ? 'inactive' : ''}`}>{staff.status}</span><div className="staff-actions"><button className="secondary-button" disabled={isCurrentUser} onClick={() => changeStaffStatus(staff)}>{staff.status === 'Active' ? 'Deactivate' : 'Activate'}</button><button className="text-button delete-staff-button" disabled={isCurrentUser} onClick={() => deleteStaffAccount(staff)}>Delete</button></div></div>; })}</div><h3 className="staff-form-title">Create staff login</h3><form className="registration-form" onSubmit={createStaffAccount}><div className="form-grid"><label>Full name<input name="name" required /></label><label>Email<input name="email" type="email" autoComplete="off" required /></label><label>Password<input name="password" type="password" autoComplete="new-password" minLength="12" required /><small className="field-hint">At least 12 characters. A bcrypt hash is stored.</small></label><label>Role<select name="role" value={newStaffRole} onChange={(event) => { const role = event.target.value; setNewStaffRole(role); setNewStaffDepartment(staffDepartments[role][0]); }}>{staffRoles.map((role) => <option key={role}>{role}</option>)}</select></label><label className="form-wide">Department dashboard<select name="department" value={newStaffDepartment} onChange={(event) => setNewStaffDepartment(event.target.value)}>{staffDepartments[newStaffRole].map((id) => <option key={id} value={id}>{departmentName(id)}</option>)}</select></label></div><div className="modal-actions"><button className="secondary-button" type="button" onClick={() => setShowStaffModal(false)}>Close</button><button className="primary-button" type="submit">Create account</button></div></form></section></div>}
+      {showStaffModal && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowStaffModal(false); }}>
+        <section className="registration-modal staff-modal" role="dialog" aria-modal="true" aria-labelledby="staff-heading">
+          <div className="modal-heading">
+            <div><p className="eyebrow">ADMINISTRATION</p><h2 id="staff-heading">User management</h2></div>
+            <button className="icon-button" aria-label="Close user management" onClick={() => setShowStaffModal(false)}>×</button>
+          </div>
+          {staffError && <p className="form-error" role="alert">{staffError}</p>}
+          <div className="staff-list">
+            {staffAccounts.map((staff) => {
+              const isCurrentUser = staff.id === user.id;
+              return <div className="staff-account" key={staff.id}>
+                <div className="staff-row">
+                  <span className="staff-initials">{(staff.name || staff.email).split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()}</span>
+                  <span className="staff-account-details">
+                    <strong>{staff.name || staff.email}</strong>
+                    <small>{staff.email} · {staff.role} · {departmentName(staff.department)}</small>
+                  </span>
+                  <span className={`staff-status ${staff.status === 'Inactive' ? 'inactive' : ''}`}>
+                    {staff.status === 'Inactive' && staff.deactivationReason === 'LOGIN_ATTEMPTS' ? 'Blocked: too many attempts' : staff.status}
+                  </span>
+                  <div className="staff-actions">
+                    <button className="secondary-button" onClick={() => startEditingStaff(staff)}>Edit</button>
+                    <button className="secondary-button" onClick={() => { setPasswordError(''); setPasswordStaff(staff); }}>Change password</button>
+                    <button className="secondary-button" disabled={isCurrentUser} onClick={() => changeStaffStatus(staff)}>{staff.status === 'Active' ? 'Deactivate' : 'Activate'}</button>
+                    <button className="text-button delete-staff-button" disabled={isCurrentUser} onClick={() => deleteStaffAccount(staff)}>Delete</button>
+                  </div>
+                </div>
+                {editingStaff?.id === staff.id && <form className="staff-edit-form" onSubmit={saveStaffEdits}>
+                  <div className="form-grid">
+                    <label>Full name<input value={editingStaff.name} onChange={(event) => setEditingStaff((current) => ({ ...current, name: event.target.value }))} required maxLength="120" /></label>
+                    <label>Email<input type="email" autoComplete="off" value={editingStaff.email} onChange={(event) => setEditingStaff((current) => ({ ...current, email: event.target.value }))} required /></label>
+                    <label>Role<select value={editingStaff.role} onChange={(event) => {
+                      const role = event.target.value;
+                      const roleDepartmentsForEdit = staffDepartments[role];
+                      setEditingStaff((current) => ({
+                        ...current,
+                        role,
+                        department: roleDepartmentsForEdit.includes(current.department) ? current.department : roleDepartmentsForEdit[0],
+                      }));
+                    }}>{staffRoles.map((role) => <option key={role}>{role}</option>)}</select></label>
+                    <label>Department dashboard<select value={editingStaff.department} onChange={(event) => setEditingStaff((current) => ({ ...current, department: event.target.value }))}>{staffDepartments[editingStaff.role].map((id) => <option key={id} value={id}>{departmentName(id)}</option>)}</select></label>
+                  </div>
+                  <div className="modal-actions">
+                    <button className="secondary-button" type="button" onClick={() => setEditingStaff(null)}>Cancel</button>
+                    <button className="primary-button" type="submit" disabled={staffActionPending}>{staffActionPending ? 'Saving…' : 'Save changes'}</button>
+                  </div>
+                </form>}
+              </div>;
+            })}
+          </div>
+          <h3 className="staff-form-title">Create staff login</h3>
+          <form className="registration-form" onSubmit={createStaffAccount}>
+            <div className="form-grid">
+              <label>Full name<input name="name" required /></label>
+              <label>Email<input name="email" type="email" autoComplete="off" required /></label>
+              <label>Password<input name="password" type="password" autoComplete="new-password" minLength="12" required /><small className="field-hint">At least 12 characters.</small></label>
+              <label>Role<select name="role" value={newStaffRole} onChange={(event) => { const role = event.target.value; setNewStaffRole(role); setNewStaffDepartment(staffDepartments[role][0]); }}>{staffRoles.map((role) => <option key={role}>{role}</option>)}</select></label>
+              <label className="form-wide">Department dashboard<select name="department" value={newStaffDepartment} onChange={(event) => setNewStaffDepartment(event.target.value)}>{staffDepartments[newStaffRole].map((id) => <option key={id} value={id}>{departmentName(id)}</option>)}</select></label>
+            </div>
+            <div className="modal-actions">
+              <button className="secondary-button" type="button" onClick={() => setShowStaffModal(false)}>Close</button>
+              <button className="primary-button" type="submit">Create account</button>
+            </div>
+          </form>
+        </section>
+      </div>}
+      {passwordStaff && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !passwordPending) setPasswordStaff(null); }}>
+        <section className="registration-modal password-reset-modal" role="dialog" aria-modal="true" aria-labelledby="password-reset-heading">
+          <div className="modal-heading">
+            <div><p className="eyebrow">ACCOUNT SECURITY</p><h2 id="password-reset-heading">Change password</h2></div>
+            <button className="icon-button" aria-label="Close password form" disabled={passwordPending} onClick={() => setPasswordStaff(null)}>×</button>
+          </div>
+          <p className="symptom-help">Set a new password for {passwordStaff.name || passwordStaff.email}. Use at least 12 characters. Changing the password does not reactivate an inactive account.</p>
+          {passwordError && <p className="form-error" role="alert">{passwordError}</p>}
+          <form className="registration-form" onSubmit={changeStaffPassword}>
+            <label>New password<input name="password" type="password" autoComplete="new-password" minLength="12" maxLength="128" required /></label>
+            <label>Confirm new password<input name="confirmPassword" type="password" autoComplete="new-password" minLength="12" maxLength="128" required /></label>
+            <div className="modal-actions">
+              <button className="secondary-button" type="button" disabled={passwordPending} onClick={() => setPasswordStaff(null)}>Cancel</button>
+              <button className="primary-button" type="submit" disabled={passwordPending}>{passwordPending ? 'Saving…' : 'Change password'}</button>
+            </div>
+          </form>
+        </section>
+      </div>}
       {showBillingCatalog && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowBillingCatalog(false); }}>
         <section className="registration-modal staff-modal billing-catalog-modal" role="dialog" aria-modal="true" aria-labelledby="catalog-heading">
           <div className="modal-heading"><div><p className="eyebrow">ADMINISTRATION</p><h2 id="catalog-heading">Medicine and test prices</h2></div><button className="icon-button" aria-label="Close price catalogue" onClick={() => setShowBillingCatalog(false)}>×</button></div>
@@ -1143,6 +1356,14 @@ function LoginScreen({ loading = false, update }) {
 
 function Metric({ label, value, tone }) {
   return <div className="metric"><span className={`metric-icon metric-${tone}`} aria-hidden="true">{tone === 'teal' ? '↗' : tone === 'amber' ? '◷' : tone === 'blue' ? '＋' : '▤'}</span><div><small>{label}</small><strong>{value}</strong></div></div>;
+}
+
+function AdminStat({ label, value, note, tone, icon }) {
+  return <article className="admin-stat-card">
+    <div className="admin-stat-top"><span className={`metric-icon metric-${tone}`} aria-hidden="true">{icon}</span><small>{label}</small></div>
+    <strong className="admin-stat-value">{value}</strong>
+    <p>{note}</p>
+  </article>;
 }
 
 function departmentName(id) {

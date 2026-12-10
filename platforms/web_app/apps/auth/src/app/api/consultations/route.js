@@ -3,14 +3,15 @@ import { NextResponse } from 'next/server';
 import { getActiveStaff } from '../../../../lib/staffSession.js';
 import { prisma } from 'afya-kakuma-db';
 
-const frontDeskRoles = ['Admin', 'CHW', 'TriageNurse'];
+const frontDeskRoles = ['CHW', 'TriageNurse'];
+const consultationViewRoles = ['Admin', ...frontDeskRoles, 'Clinician'];
 
 export async function GET() {
   const staff = await getActiveStaff();
   if (!staff) {
     return NextResponse.json({ error: 'Active staff access required' }, { status: 401 });
   }
-  if (!frontDeskRoles.includes(staff.role) && staff.role !== 'Clinician') {
+  if (!consultationViewRoles.includes(staff.role)) {
     return NextResponse.json({ error: 'Consultation access required' }, { status: 403 });
   }
 
