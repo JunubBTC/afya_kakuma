@@ -2,26 +2,26 @@
   "name": "afya-kakuma",
   "version": "1.0.0",
   "private": true,
-  "packageManager": "pnpm@12.6.0",
+  "packageManager": "npm@12.2.3",
   "workspaces": [
     "apps/*",
     "packages/*"
   ],
   "scripts": {
-    "dev": "turbo run dev",
-    "build": "turbo run build",
+    "dev": "npm run db:generate && turbo run dev",
+    "build": "npm run db:generate && turbo run build",
     "lint": "turbo run lint",
     "test": "turbo run test",
     "db:generate": "npm run generate --workspace=afya-kakuma-db",
     "db:migrate": "npm run migrate --workspace=afya-kakuma-db",
-    "seed": "pnpm -F packages/db run seed",
-    "setup": "pnpm install && pnpm run db:generate && pnpm run db:migrate && pnpm run seed"
+    "seed": "npm run seed --workspace=afya-kakuma-db",
+    "setup": "npm install && npm run db:generate && npm run db:migrate && npm run seed"
   },
   "devDependencies": {
     "turbo": "latest"
   },
   "engines": {
     "node": ">=18.0.0",
-    "pnpm": ">=8.0.0"
+    "npm": ">=9.0.0"
   }
 }
