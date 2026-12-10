@@ -1,0 +1,23 @@
+# Environment files and secrets
+.env
+.env.*
+**/.env
+**/.env.*
+!website/.env.example
+
+# Dependencies, build output, and caches
+**/node_modules/
+**/.next/
+**/.turbo/
+**/.vercel/
+**/dist/
+**/cache/
+**/coverage/
+**/playwright-report/
+**/test-results/
+*.tsbuildinfo
+*.log
+
+# Operating system files
+.DS_Store
+Thumbs.db

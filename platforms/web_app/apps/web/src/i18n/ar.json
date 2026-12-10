@@ -1,0 +1,28 @@
+{
+  "patient": {
+    "registrationTitle": "تسجيل مريض",
+    "firstName": "الاسم الأول",
+    "lastName": "اسم العائلة",
+    "preferredName": "اسم مفضل",
+    "sex": "الجنس",
+    "dateOfBirth": "تاريخ الميلاد",
+    "age": "العمر",
+    "phoneNumber": "رقم الهاتف",
+    "nextOfKin": "ذوي القربى",
+    "nextOfKinPhone": "رقم هاتف ذوي القربى",
+    "householdCode": "كود المنزل",
+    "identitySource": "مصدر الهوية",
+    "identityNumber": "رقم الهوية",
+    "photoCapture": "التقاط صورة",
+    "fuzzySearch": "بحث مطوَّق",
+    "forCommonNames": "(لأسماء الشائعة مثل محمد عبدي)",
+    "successfullyRegistered": "تم التسجيل بنجاح",
+    "registrationFailed": "فشل التسجيل، يرجى المحاولة مرة أخرى",
+    "online": "على الإنترنت",
+    "offline": "offline"
+  },
+  "common": {
+    "online": "على الإنترنت",
+    "offline": "offline"
+  }
+}

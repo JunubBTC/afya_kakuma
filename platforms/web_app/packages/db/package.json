@@ -1,0 +1,21 @@
+{
+  "name": "afya-kakuma-db",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "scripts": {
+    "generate": "node scripts/prisma.js generate --schema prisma/schema.prisma",
+    "migrate": "node scripts/prisma.js migrate dev --schema prisma/schema.prisma",
+    "db:push": "node scripts/prisma.js db push --schema prisma/schema.prisma"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.19.3",
+    "dotenv": "^16.6.1"
+  },
+  "devDependencies": {
+    "prisma": "^6.19.3"
+  }
+}

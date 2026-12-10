@@ -1,0 +1,120 @@
+import { NextResponse } from 'next/server';
+import { auth } from '../../../../../lib/auth.js';
+import { prisma } from 'afya-kakuma-db';
+
+async function requireAdmin() {
+  const session = await auth();
+  if (session?.user?.role !== 'Admin' || !session.user.id) return null;
+
+  const administrator = await prisma.user.findUnique({
+    where: { id: session.user.id },
+    select: { id: true, role: true, status: true },
+  });
+  if (administrator?.role !== 'Admin' || administrator.status !== 'Active') return null;
+  return administrator;
+}
+
+export async function PATCH(request, { params }) {
+  const administrator = await requireAdmin();
+  if (!administrator) {
+    return NextResponse.json({ error: 'Administrator access required' }, { status: 403 });
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: 'Invalid request body' }, { status: 400 });
+  }
+
+  if (!body || typeof body !== 'object' || (body.status !== 'Active' && body.status !== 'Inactive')) {
+    return NextResponse.json({ error: 'Choose Active or Inactive status' }, { status: 400 });
+  }
+
+  if (params.id === administrator.id && body.status === 'Inactive') {
+    return NextResponse.json({ error: 'You cannot deactivate your own account' }, { status: 400 });
+  }
+
+  const staff = await prisma.user.findUnique({
+    where: { id: params.id },
+    select: { id: true, role: true, status: true },
+  });
+  if (!staff) return NextResponse.json({ error: 'Staff account not found' }, { status: 404 });
+
+  if (staff.role === 'Admin' && staff.status === 'Active' && body.status === 'Inactive') {
+    const otherActiveAdministrators = await prisma.user.count({
+      where: { role: 'Admin', status: 'Active', NOT: { id: staff.id } },
+    });
+    if (otherActiveAdministrators === 0) {
+      return NextResponse.json({ error: 'The last active administrator cannot be deactivated' }, { status: 409 });
+    }
+  }
+
+  try {
+    const user = await prisma.user.update({
+      where: { id: staff.id },
+      data: {
+        status: body.status,
+        failedLoginAttempts: 0,
+        deactivationReason: body.status === 'Active' ? null : 'ADMIN',
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        department: true,
+        status: true,
+        createdAt: true,
+      },
+    });
+    return NextResponse.json({ user });
+  } catch (error) {
+    if (error?.code === 'P2025') {
+      return NextResponse.json({ error: 'Staff account not found' }, { status: 404 });
+    }
+    console.error('Staff account status update failed:', error);
+    return NextResponse.json({ error: 'Unable to update staff account' }, { status: 500 });
+  }
+}
+
+export async function DELETE(_request, { params }) {
+  const administrator = await requireAdmin();
+  if (!administrator) {
+    return NextResponse.json({ error: 'Administrator access required' }, { status: 403 });
+  }
+  if (params.id === administrator.id) {
+    return NextResponse.json({ error: 'You cannot delete your own account' }, { status: 400 });
+  }
+
+  const staff = await prisma.user.findUnique({
+    where: { id: params.id },
+    select: { id: true, role: true, status: true },
+  });
+  if (!staff) return NextResponse.json({ error: 'Staff account not found' }, { status: 404 });
+
+  if (staff.role === 'Admin' && staff.status === 'Active') {
+    const otherActiveAdministrators = await prisma.user.count({
+      where: { role: 'Admin', status: 'Active', NOT: { id: staff.id } },
+    });
+    if (otherActiveAdministrators === 0) {
+      return NextResponse.json({ error: 'The last active administrator cannot be deleted' }, { status: 409 });
+    }
+  }
+
+  try {
+    await prisma.user.delete({ where: { id: staff.id } });
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    if (error?.code === 'P2025') {
+      return NextResponse.json({ error: 'Staff account not found' }, { status: 404 });
+    }
+    if (error?.code === 'P2003' || error?.code === 'P2014') {
+      return NextResponse.json({
+        error: 'This account is linked to clinical records and cannot be deleted. Deactivate it instead.',
+      }, { status: 409 });
+    }
+    console.error('Staff account deletion failed:', error);
+    return NextResponse.json({ error: 'Unable to delete staff account' }, { status: 500 });
+  }
+}

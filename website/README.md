@@ -1,0 +1,22 @@
+# Afya Kakuma public website
+
+This is a static website with a Vercel serverless API for demo requests. Set the Vercel project's Root Directory to `website` so that `/api/demo` is deployed with the site.
+
+## Connect demo requests to Google Sheets
+
+1. Create a Google Sheet for demo requests.
+2. Open **Extensions → Apps Script** from that sheet and paste the contents of `google-apps-script.js`.
+3. In Apps Script **Project Settings → Script properties**, add:
+   - `DEMO_REQUESTS_SPREADSHEET_ID`: the spreadsheet ID from its URL.
+   - `DEMO_FORM_SHARED_SECRET`: a randomly generated secret with at least 32 characters.
+4. Deploy the Apps Script as a **Web app**, executing as your account and allowing access to anyone. The Vercel server calls it server-to-server; the shared secret is checked before any row is written. Copy the deployment URL ending in `/exec`.
+5. In Vercel, add the following **server-side** environment variables for Production (and Preview/Development if needed):
+   - `GOOGLE_APPS_SCRIPT_URL`: the deployed Apps Script `/exec` URL.
+   - `GOOGLE_APPS_SCRIPT_SECRET`: the exact same secret as `DEMO_FORM_SHARED_SECRET`.
+6. Redeploy the website after setting or changing environment variables.
+
+`GOOGLE_APPS_SCRIPT_URL` and `GOOGLE_APPS_SCRIPT_SECRET` must never be exposed in frontend code or given a `VITE_`/`NEXT_PUBLIC_` prefix. `website/.env.example` lists the variable names. For local Vercel development, create an ignored `website/.env.local` from that example and use `vercel dev`; a plain static file server cannot run `/api/demo`.
+
+The form validates required fields in the browser and again in the serverless function. It displays the success message only after the Apps Script confirms a row was saved. Failed submissions show an error and keep the entered values so the visitor can retry. The Apps Script creates a `Demo Requests` sheet with headers if it does not exist and protects cells from spreadsheet-formula injection.
+
+Product modules and AI capabilities are described as intended, planned or configuration-dependent where availability is not confirmed. Review the privacy policy and disclaimer before publishing.

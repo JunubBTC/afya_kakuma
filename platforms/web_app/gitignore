@@ -1,0 +1,8 @@
+# env 
+.env
+.env.local
+
+# package fields
+node_modules
+dist
+

@@ -1,0 +1,1156 @@
+import { useEffect, useMemo, useState } from 'react';
+import { signIn, signOut, useSession } from 'next-auth/react';
+import './App.css';
+
+const departments = [
+  { id: 'registration', label: 'Registration', group: 'Front desk' },
+  { id: 'consultation', label: 'Consultation rooms', group: 'Outpatient' },
+  { id: 'laboratory', label: 'Laboratory', group: 'Outpatient' },
+  { id: 'pharmacy', label: 'Pharmacy', group: 'Outpatient' },
+  { id: 'emergency', label: 'Emergency', group: 'Outpatient' },
+  { id: 'maternity', label: 'Maternity', group: 'Inpatient' },
+  { id: 'pediatric', label: 'Pediatric ward', group: 'Inpatient' },
+  { id: 'male-ward', label: 'Male ward', group: 'Inpatient' },
+  { id: 'female-ward', label: 'Female ward', group: 'Inpatient' },
+  { id: 'theatre', label: 'Theatre', group: 'Specialist services' },
+  { id: 'radiology', label: 'Radiology', group: 'Specialist services' },
+  { id: 'nutrition', label: 'Nutrition', group: 'Specialist services' },
+  { id: 'mental-health', label: 'Mental health', group: 'Specialist services' },
+  { id: 'dental', label: 'Dental', group: 'Specialist services' },
+  { id: 'anc', label: 'Antenatal clinic', group: 'Specialist services' },
+  { id: 'reporting', label: 'Reporting', group: 'Administration' },
+  { id: 'all', label: 'All departments', group: 'Administration' },
+];
+
+const rooms = Array.from({ length: 7 }, (_, index) => `Room ${index + 1}`);
+const staffRoles = ['CHW', 'Clinician', 'Pharmacist', 'LabTechnician', 'Nutritionist', 'MHPSCounselor', 'HMISClerk', 'WardNurse', 'SupplyChainOfficer', 'CampHealthCoordinator', 'Admin'];
+const staffDepartments = {
+  CHW: ['registration'],
+  Clinician: ['consultation'],
+  Pharmacist: ['pharmacy'],
+  LabTechnician: ['laboratory'],
+  Nutritionist: ['nutrition'],
+  MHPSCounselor: ['mental-health'],
+  HMISClerk: ['reporting'],
+  WardNurse: ['maternity', 'pediatric', 'male-ward', 'female-ward'],
+  SupplyChainOfficer: ['pharmacy'],
+  CampHealthCoordinator: ['all'],
+  Admin: ['admin'],
+};
+const symptomOptions = [
+  'Fever or chills',
+  'Headache',
+  'Cough',
+  'Difficulty breathing',
+  'Chest pain',
+  'Abdominal pain',
+  'Vomiting',
+  'Diarrhea',
+  'Fatigue or weakness',
+  'Painful urination',
+  'Skin rash',
+  'Muscle or joint pain',
+];
+const symptomTestSuggestions = {
+  'Fever or chills': ['Malaria RDT', 'Blood Smear microscopy'],
+  'Fatigue or weakness': ['CBC (Complete Blood Count)'],
+  'Painful urination': ['Urinalysis'],
+};
+const storageKey = 'afya-hospital-flow-v1';
+const createPrescriptionLine = () => ({
+  catalogItemId: '',
+  dosage: '',
+  frequency: '',
+  route: 'Oral',
+  duration: '',
+  quantity: 1,
+  instructions: '',
+});
+const formatKES = (amount) => amount === null || amount === undefined
+  ? 'Price not set'
+  : new Intl.NumberFormat('en-KE', { style: 'currency', currency: 'KES' }).format(Number(amount));
+
+function readPatients() {
+  try {
+    const storedPatients = JSON.parse(localStorage.getItem(storageKey) || '[]');
+    return Array.isArray(storedPatients)
+      ? storedPatients.map((patient) => patient.department === 'triage'
+        ? { ...patient, department: 'registration' }
+        : patient)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function App() {
+  const { data: session, status: authStatus, update } = useSession();
+  const [patients, setPatients] = useState(readPatients);
+  const [departmentFilter, setDepartmentFilter] = useState('all');
+  const [selectedId, setSelectedId] = useState(null);
+  const [showRegistration, setShowRegistration] = useState(false);
+  const [showStaffModal, setShowStaffModal] = useState(false);
+  const [showBillingCatalog, setShowBillingCatalog] = useState(false);
+  const [staffAccounts, setStaffAccounts] = useState([]);
+  const [staffError, setStaffError] = useState('');
+  const [catalogItems, setCatalogItems] = useState([]);
+  const [catalogError, setCatalogError] = useState('');
+  const [catalogPending, setCatalogPending] = useState(false);
+  const [catalogName, setCatalogName] = useState('');
+  const [catalogCategory, setCatalogCategory] = useState('Medicine');
+  const [catalogPrice, setCatalogPrice] = useState('');
+  const [billingReport, setBillingReport] = useState({ items: [], totalCharges: 0, unpricedCount: 0 });
+  const [billingError, setBillingError] = useState('');
+  const [clinicians, setClinicians] = useState([]);
+  const [selectedClinicianId, setSelectedClinicianId] = useState('');
+  const [cliniciansLoading, setCliniciansLoading] = useState(false);
+  const [cliniciansError, setCliniciansError] = useState('');
+  const [registrationError, setRegistrationError] = useState('');
+  const [registrationPending, setRegistrationPending] = useState(false);
+  const [selectedSymptoms, setSelectedSymptoms] = useState([]);
+  const [symptomNotes, setSymptomNotes] = useState('');
+  const [symptomSavePending, setSymptomSavePending] = useState(false);
+  const [labOrderError, setLabOrderError] = useState('');
+  const [labOrderPending, setLabOrderPending] = useState(false);
+  const [newStaffRole, setNewStaffRole] = useState('Clinician');
+  const [newStaffDepartment, setNewStaffDepartment] = useState('consultation');
+  const [notice, setNotice] = useState('');
+  const [labResult, setLabResult] = useState('');
+  const [prescriptionLines, setPrescriptionLines] = useState([createPrescriptionLine()]);
+  const [prescriptionPending, setPrescriptionPending] = useState(false);
+  const [prescriptionError, setPrescriptionError] = useState('');
+  const [routeDepartment, setRouteDepartment] = useState('radiology');
+  const [admitWard, setAdmitWard] = useState('male-ward');
+  const user = session?.user;
+  const isAdmin = user?.role === 'Admin';
+  const canViewBilling = ['Admin', 'Pharmacist', 'LabTechnician', 'HMISClerk', 'CampHealthCoordinator'].includes(user?.role);
+  const userDepartment = user?.role === 'CampHealthCoordinator'
+    ? 'all'
+    : user?.role === 'TriageNurse'
+      ? 'registration'
+      : user?.department || 'consultation';
+  const currentDepartment = isAdmin ? departmentFilter : userDepartment;
+
+  useEffect(() => {
+    localStorage.setItem(storageKey, JSON.stringify(patients));
+  }, [patients]);
+
+  useEffect(() => {
+    if (user && !isAdmin) setDepartmentFilter(userDepartment);
+  }, [user?.id, isAdmin, userDepartment]);
+
+  useEffect(() => {
+    if (!user || !['Admin', 'CHW', 'TriageNurse'].includes(user.role)) return undefined;
+    let active = true;
+    setCliniciansLoading(true);
+    setCliniciansError('');
+
+    async function loadClinicians() {
+      try {
+        const response = await fetch('/api/clinicians');
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Unable to load clinicians');
+        if (!active) return;
+        setClinicians(data.clinicians);
+        setSelectedClinicianId((current) => data.clinicians.some((clinician) => clinician.id === current)
+          ? current
+          : data.clinicians[0]?.id || '');
+        if (data.clinicians.length === 0) setCliniciansError('No active clinicians are available. Ask an administrator to create a clinician account.');
+      } catch (error) {
+        if (active) setCliniciansError(error.message || 'Authentication service is unavailable');
+      } finally {
+        if (active) setCliniciansLoading(false);
+      }
+    }
+
+    loadClinicians();
+    return () => { active = false; };
+  }, [user?.id, user?.role]);
+
+  useEffect(() => {
+    if (!user || !['Admin', 'CHW', 'TriageNurse', 'Clinician'].includes(user.role)) return undefined;
+    let active = true;
+
+    async function loadConsultations() {
+      try {
+        const response = await fetch('/api/consultations');
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Unable to load consultation queue');
+
+        const assignedPatients = data.appointments.map((appointment) => {
+          const assignedAt = new Date(appointment.scheduledAt).toISOString();
+          const doctor = appointment.clinician.name || appointment.clinician.department || 'Clinician';
+          const latestLabOrder = appointment.encounter?.labOrders?.[0];
+          const sentToPharmacy = isAdmin && appointment.status === 'PharmacyRequested';
+          const status = appointment.status === 'LabCompleted'
+            ? 'Lab results ready for review'
+            : appointment.status === 'LabRequested'
+              ? 'Waiting for laboratory results'
+              : appointment.status === 'PharmacyRequested'
+                ? 'Prescription sent to pharmacy'
+                : appointment.status === 'PharmacyCompleted'
+                  ? 'Medicine dispensed'
+              : 'Waiting for consultation';
+          return {
+            id: appointment.patient.id,
+            appointmentId: appointment.id,
+            uniqueHealthId: appointment.patient.uniqueHealthId,
+            name: `${appointment.patient.firstName} ${appointment.patient.lastName}`,
+            age: appointment.patient.age,
+            sex: appointment.patient.sex,
+            complaint: appointment.presentingConcern,
+            acuity: appointment.priority,
+            department: sentToPharmacy ? 'pharmacy' : 'consultation',
+            status,
+            doctor,
+            clinicianId: appointment.clinician.id,
+            room: appointment.room || '',
+            symptoms: appointment.encounter?.symptoms || [],
+            symptomNotes: appointment.encounter?.symptomNotes || '',
+            labOrder: latestLabOrder?.testName || '',
+            labOrderId: latestLabOrder?.id || '',
+            labResult: latestLabOrder?.resultValue === 'Pending' ? '' : latestLabOrder?.resultValue || '',
+            prescriptions: sentToPharmacy
+              ? (appointment.encounter?.prescriptions || []).filter((prescription) => !prescription.dispensed)
+              : [],
+            createdAt: assignedAt,
+            history: [{ label: `Assigned to ${doctor} for consultation`, time: assignedAt }],
+          };
+        });
+
+        if (active) {
+          setPatients((current) => {
+            const existingAppointments = new Map(current
+              .filter((patient) => patient.appointmentId)
+              .map((patient) => [patient.appointmentId, patient]));
+            const refreshedPatients = assignedPatients.map((patient) => ({
+              ...existingAppointments.get(patient.appointmentId),
+              ...patient,
+            }));
+            return [
+              ...refreshedPatients,
+              ...current.filter((patient) => !patient.appointmentId),
+            ];
+          });
+        }
+      } catch (error) {
+        if (active) setNotice(error.message || 'Unable to load consultation queue');
+      }
+    }
+
+    loadConsultations();
+    const timer = window.setInterval(loadConsultations, 15000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [user?.id, user?.role]);
+
+  useEffect(() => {
+    if (!user || !['Admin', 'Clinician', 'Pharmacist', 'LabTechnician'].includes(user.role)) return undefined;
+    let active = true;
+
+    async function loadBillingCatalog() {
+      try {
+        const response = await fetch('/api/billing/catalog');
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Unable to load prices');
+        if (active) {
+          setCatalogItems(data.items);
+          setCatalogError('');
+        }
+      } catch (error) {
+        if (active) setCatalogError(error.message || 'Unable to load billing catalogue');
+      }
+    }
+
+    loadBillingCatalog();
+    return () => { active = false; };
+  }, [user?.id, user?.role]);
+
+  useEffect(() => {
+    if (!user || !['Admin', 'LabTechnician'].includes(user.role)) return undefined;
+    let active = true;
+
+    async function loadLabOrders() {
+      try {
+        const response = await fetch('/api/lab-orders');
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Unable to load laboratory queue');
+
+        const pendingOrders = data.orders.map((order) => {
+          const encounter = order.encounter;
+          const patient = encounter.patient;
+          const doctor = encounter.consultationAppointment?.clinician?.name || 'Clinician';
+          return {
+            id: order.id,
+            labOrderId: order.id,
+            appointmentId: encounter.consultationAppointment?.id || '',
+            patientId: patient.id,
+            uniqueHealthId: patient.uniqueHealthId,
+            name: `${patient.firstName} ${patient.lastName}`,
+            age: patient.age,
+            sex: patient.sex,
+            complaint: encounter.subjective || '',
+            acuity: order.priority,
+            department: 'laboratory',
+            status: order.status,
+            doctor,
+            clinicianId: encounter.consultationAppointment?.clinicianId || '',
+            room: encounter.consultationAppointment?.room || '',
+            symptoms: encounter.symptoms,
+            symptomNotes: encounter.symptomNotes || '',
+            labOrder: order.testName,
+            labResult: order.resultValue === 'Pending' ? '' : order.resultValue || '',
+            medication: '',
+            createdAt: order.orderDateTime,
+            history: [{ label: `Lab order from ${doctor}`, time: order.orderDateTime }],
+          };
+        });
+
+        if (active) {
+          setPatients((current) => {
+            const pendingOrderIds = new Set(pendingOrders.map((patient) => patient.labOrderId));
+            return [
+              ...pendingOrders,
+              ...current.filter((patient) => !patient.labOrderId || pendingOrderIds.has(patient.labOrderId)),
+            ];
+          });
+        }
+      } catch (error) {
+        if (active) setNotice(error.message || 'Unable to load laboratory queue');
+      }
+    }
+
+    loadLabOrders();
+    const timer = window.setInterval(loadLabOrders, 15000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [user?.id, user?.role]);
+
+  useEffect(() => {
+    if (!user || user.role !== 'Pharmacist') return undefined;
+    let active = true;
+
+    async function loadPharmacyQueue() {
+      try {
+        const response = await fetch('/api/pharmacy/orders');
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Unable to load pharmacy queue');
+
+        const pharmacyPatients = data.appointments.map((appointment) => {
+          const patient = appointment.patient;
+          const prescriptions = appointment.encounter?.prescriptions || [];
+          return {
+            id: patient.id,
+            appointmentId: appointment.id,
+            uniqueHealthId: patient.uniqueHealthId,
+            name: `${patient.firstName} ${patient.lastName}`,
+            age: patient.age,
+            sex: patient.sex,
+            complaint: prescriptions.map((prescription) => prescription.drugName).join(', '),
+            acuity: 'Routine',
+            department: 'pharmacy',
+            status: `${prescriptions.length} medicine${prescriptions.length === 1 ? '' : 's'} awaiting dispense`,
+            doctor: appointment.clinician.name || appointment.clinician.department || 'Clinician',
+            clinicianId: appointment.clinician.id,
+            room: 'Pharmacy',
+            prescriptions,
+            createdAt: appointment.scheduledAt,
+            history: [{ label: `Prescription from ${appointment.clinician.name || 'clinician'}`, time: appointment.scheduledAt }],
+          };
+        });
+
+        if (active) {
+          setPatients((current) => [
+            ...pharmacyPatients,
+            ...current.filter((patient) => patient.department !== 'pharmacy'),
+          ]);
+        }
+      } catch (error) {
+        if (active) setNotice(error.message || 'Unable to load pharmacy queue');
+      }
+    }
+
+    loadPharmacyQueue();
+    const timer = window.setInterval(loadPharmacyQueue, 15000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [user?.id, user?.role]);
+
+  useEffect(() => {
+    if (!user || !['Admin', 'Pharmacist', 'LabTechnician', 'HMISClerk', 'CampHealthCoordinator'].includes(user.role)) return undefined;
+    let active = true;
+
+    async function loadBillingReport() {
+      try {
+        const response = await fetch('/api/billing');
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Unable to load billing report');
+        if (active) {
+          setBillingReport(data);
+          setBillingError('');
+        }
+      } catch (error) {
+        if (active) setBillingError(error.message || 'Unable to load billing report');
+      }
+    }
+
+    loadBillingReport();
+    const timer = window.setInterval(loadBillingReport, 30000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [user?.id, user?.role]);
+
+  useEffect(() => {
+    if (!notice) return undefined;
+    const timer = window.setTimeout(() => setNotice(''), 3000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  const visiblePatients = useMemo(() => {
+    const active = patients.filter((patient) => patient.department !== 'discharged');
+    if (isAdmin && departmentFilter === 'all') return active;
+    const scope = isAdmin ? departmentFilter : userDepartment;
+    if (scope === 'all') return active;
+    return active.filter((patient) => patient.department === scope);
+  }, [patients, departmentFilter, isAdmin, userDepartment]);
+  const selectedPatient = visiblePatients.find((patient) => patient.id === selectedId) || null;
+  const suggestedLabTests = [...new Set(selectedSymptoms.flatMap((symptom) => symptomTestSuggestions[symptom] || []))];
+  const pricedMedicineItems = catalogItems.filter((item) => item.category === 'Medicine' && item.isActive && item.unitPrice !== null);
+  const pricedLabItems = catalogItems.filter((item) => item.category === 'Laboratory' && item.isActive && item.unitPrice !== null);
+
+  const counts = useMemo(() => {
+    const result = Object.fromEntries(departments.map(({ id }) => [id, 0]));
+    patients.forEach((patient) => {
+      if (result[patient.department] !== undefined) result[patient.department] += 1;
+    });
+    return result;
+  }, [patients]);
+
+  function changePatient(patientId, changes, eventLabel) {
+    setPatients((current) => current.map((patient) => {
+      if (patient.id !== patientId) return patient;
+      const event = { label: eventLabel, time: new Date().toISOString() };
+      return { ...patient, ...changes, history: [event, ...patient.history] };
+    }));
+    if (eventLabel) setNotice(eventLabel);
+  }
+
+  function selectPatient(patient) {
+    setSelectedId(patient.id);
+    setLabResult(patient.labResult || '');
+    setSelectedSymptoms(patient.symptoms || []);
+    setSymptomNotes(patient.symptomNotes || '');
+    setLabOrderError('');
+    setPrescriptionError('');
+  }
+
+  async function registerPatient(event) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    setRegistrationError('');
+    setRegistrationPending(true);
+
+    try {
+      const response = await fetch('/api/consultations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          firstName: data.get('firstName'),
+          lastName: data.get('lastName'),
+          dateOfBirth: data.get('dateOfBirth'),
+          sex: data.get('sex'),
+          nextOfKin: data.get('nextOfKin'),
+          householdCode: data.get('householdCode'),
+          presentingConcern: data.get('complaint'),
+          priority: data.get('acuity'),
+          clinicianId: selectedClinicianId,
+          room: data.get('room'),
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setRegistrationError(result.error || 'Unable to register and assign patient');
+        return;
+      }
+
+      const patient = {
+        id: result.patient.id,
+        appointmentId: result.appointment.id,
+        uniqueHealthId: result.patient.uniqueHealthId,
+        name: `${result.patient.firstName} ${result.patient.lastName}`,
+        age: result.patient.age,
+        sex: result.patient.sex,
+        complaint: result.appointment.presentingConcern,
+        acuity: result.appointment.priority,
+        department: 'consultation',
+        status: 'Waiting for consultation',
+        doctor: result.appointment.clinician.name || 'Clinician',
+        clinicianId: result.appointment.clinician.id,
+        room: result.appointment.room || '',
+        labOrder: '',
+        labResult: '',
+        medication: '',
+        createdAt: result.appointment.scheduledAt,
+        history: [{
+          label: `Assigned to ${result.appointment.clinician.name || 'Clinician'} for consultation`,
+          time: result.appointment.scheduledAt,
+        }],
+      };
+      setPatients((current) => [patient, ...current]);
+      setSelectedId(isAdmin ? patient.id : null);
+      setDepartmentFilter('registration');
+      setShowRegistration(false);
+      setNotice(`Patient registered and assigned to ${patient.doctor}`);
+      formElement.reset();
+    } catch (error) {
+      setRegistrationError(error.message || 'Authentication service is unavailable');
+    } finally {
+      setRegistrationPending(false);
+    }
+  }
+
+  function sendToConsultation() {
+    if (!selectedPatient) return;
+    const room = selectedPatient.room || rooms.find((item) => !patients.some((patient) => patient.id !== selectedPatient.id && patient.department === 'consultation' && patient.room === item)) || rooms[0];
+    const clinician = clinicians.find((item) => item.id === selectedPatient.clinicianId);
+    changePatient(selectedPatient.id, {
+      department: 'consultation',
+      status: selectedPatient.labResult ? 'Lab results ready for review' : 'Waiting for consultation',
+      room,
+      doctor: selectedPatient.doctor || clinician?.name || 'Clinician',
+      labResult: '',
+    }, `Sent to ${room} for consultation`);
+    setDepartmentFilter('consultation');
+  }
+
+  async function orderLab(event) {
+    event.preventDefault();
+    if (!selectedPatient || !selectedPatient.appointmentId) {
+      setLabOrderError('This patient is not connected to a shared consultation record');
+      return;
+    }
+    const data = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const testName = data.get('labOrder');
+    setLabOrderError('');
+    setLabOrderPending(true);
+    try {
+      const response = await fetch(`/api/consultations/${encodeURIComponent(selectedPatient.appointmentId)}/lab-orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          testName,
+          priority: data.get('labPriority'),
+          symptoms: selectedSymptoms,
+          symptomNotes,
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Unable to send test to laboratory');
+      changePatient(selectedPatient.id, {
+        symptoms: selectedSymptoms,
+        symptomNotes,
+        status: `Lab test ordered: ${testName}`,
+        labOrder: testName,
+        labOrderId: result.order.id,
+        labResult: '',
+      }, `${testName} sent to the laboratory`);
+      formElement.reset();
+    } catch (error) {
+      setLabOrderError(error.message || 'Unable to send test to laboratory');
+    } finally {
+      setLabOrderPending(false);
+    }
+  }
+
+  async function saveReportedSymptoms() {
+    if (!selectedPatient) return;
+    setLabOrderError('');
+    if (!selectedPatient.appointmentId) {
+      changePatient(selectedPatient.id, { symptoms: selectedSymptoms, symptomNotes }, 'Reported symptoms saved');
+      return;
+    }
+
+    setSymptomSavePending(true);
+    try {
+      const response = await fetch(`/api/consultations/${encodeURIComponent(selectedPatient.appointmentId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ symptoms: selectedSymptoms, symptomNotes }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Unable to save reported symptoms');
+      changePatient(selectedPatient.id, {
+        symptoms: result.encounter.symptoms,
+        symptomNotes: result.encounter.symptomNotes || '',
+      }, 'Reported symptoms saved');
+    } catch (error) {
+      setLabOrderError(error.message || 'Unable to save reported symptoms');
+    } finally {
+      setSymptomSavePending(false);
+    }
+  }
+
+  function saveLabResult(event) {
+    event.preventDefault();
+    if (!selectedPatient || !labResult.trim()) return;
+    if (!selectedPatient.labOrderId) {
+      setNotice('This lab order is not connected to the shared laboratory queue');
+      return;
+    }
+
+    setLabOrderError('');
+    setLabOrderPending(true);
+    async function saveResult() {
+      try {
+        const response = await fetch(`/api/lab-orders/${encodeURIComponent(selectedPatient.labOrderId)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ resultValue: labResult.trim() }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Unable to save laboratory result');
+        setPatients((current) => current.filter((patient) => patient.labOrderId !== selectedPatient.labOrderId));
+        setSelectedId(null);
+        setLabResult('');
+        setNotice('Lab result saved and sent to the clinician');
+      } catch (error) {
+        setLabOrderError(error.message || 'Unable to save laboratory result');
+      } finally {
+        setLabOrderPending(false);
+      }
+    }
+    saveResult();
+  }
+
+  async function sendPrescription(event) {
+    event.preventDefault();
+    if (!selectedPatient?.appointmentId) {
+      setPrescriptionError('This patient is not connected to a shared consultation record');
+      return;
+    }
+
+    setPrescriptionPending(true);
+    setPrescriptionError('');
+    try {
+      const response = await fetch(`/api/consultations/${encodeURIComponent(selectedPatient.appointmentId)}/prescriptions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ medicines: prescriptionLines }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Unable to send prescription to pharmacy');
+
+      changePatient(selectedPatient.id, {
+        ...(isAdmin ? { department: 'pharmacy' } : {}),
+        status: 'Prescription sent to pharmacy',
+        prescriptions: data.prescriptions,
+      }, 'Prescription sent to pharmacy');
+      setPrescriptionLines([createPrescriptionLine()]);
+    } catch (error) {
+      setPrescriptionError(error.message || 'Unable to send prescription to pharmacy');
+    } finally {
+      setPrescriptionPending(false);
+    }
+  }
+
+  async function dispenseMedication() {
+    if (!selectedPatient?.appointmentId) return;
+    setPrescriptionPending(true);
+    setPrescriptionError('');
+    try {
+      const response = await fetch(`/api/pharmacy/orders/${encodeURIComponent(selectedPatient.appointmentId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'dispense' }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Unable to complete pharmacy handoff');
+      setPatients((current) => current.filter((patient) => patient.appointmentId !== selectedPatient.appointmentId));
+      setSelectedId(null);
+      setNotice(`${data.dispensedCount} prescribed medicine${data.dispensedCount === 1 ? '' : 's'} dispensed`);
+    } catch (error) {
+      setPrescriptionError(error.message || 'Unable to complete pharmacy handoff');
+    } finally {
+      setPrescriptionPending(false);
+    }
+  }
+
+  function admitPatient() {
+    if (!selectedPatient) return;
+    const ward = departments.find(({ id }) => id === admitWard);
+    changePatient(selectedPatient.id, {
+      department: admitWard,
+      status: `Admitted to ${ward?.label || 'ward'}`,
+    }, `Admission started: ${ward?.label || 'ward'}`);
+    setDepartmentFilter(admitWard);
+  }
+
+  function routeForService() {
+    if (!selectedPatient) return;
+    const target = departments.find(({ id }) => id === routeDepartment);
+    changePatient(selectedPatient.id, {
+      department: routeDepartment,
+      status: `Referred to ${target?.label || 'department'}`,
+    }, `Referred to ${target?.label || 'department'}`);
+    setDepartmentFilter(routeDepartment);
+  }
+
+  function returnFromService() {
+    if (!selectedPatient) return;
+    changePatient(selectedPatient.id, {
+      department: 'consultation',
+      status: `Returned from ${departmentName(selectedPatient.department)} to ${selectedPatient.doctor}`,
+    }, `Returned to ${selectedPatient.doctor} in ${selectedPatient.room}`);
+    setDepartmentFilter('consultation');
+  }
+
+  function dischargePatient() {
+    if (!selectedPatient) return;
+    changePatient(selectedPatient.id, { department: 'discharged', status: 'Discharged' }, 'Patient discharged');
+    setDepartmentFilter('all');
+  }
+
+  async function openStaffAccounts() {
+    setStaffError('');
+    try {
+      const response = await fetch('/api/staff');
+      const data = await response.json();
+      if (!response.ok) {
+        setNotice(data.error || 'Unable to load staff accounts');
+        return;
+      }
+
+      async function openBillingCatalog() {
+        setCatalogError('');
+        try {
+          const response = await fetch('/api/billing/catalog');
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || 'Unable to load billing catalogue');
+          setCatalogItems(data.items);
+          setShowBillingCatalog(true);
+        } catch (error) {
+          setCatalogError(error.message || 'Unable to load billing catalogue');
+          setShowBillingCatalog(true);
+        }
+      }
+
+      async function createCatalogItem(event) {
+        event.preventDefault();
+        setCatalogPending(true);
+        setCatalogError('');
+        try {
+          const response = await fetch('/api/billing/catalog', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              category: catalogCategory,
+              itemName: catalogName,
+              unitPrice: catalogPrice === '' ? null : catalogPrice,
+            }),
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || 'Unable to add price catalogue item');
+          setCatalogItems((current) => [...current, data.item].sort((a, b) => a.category.localeCompare(b.category) || a.itemName.localeCompare(b.itemName)));
+          setCatalogName('');
+          setCatalogPrice('');
+          setNotice(`${data.item.itemName} added to prices`);
+        } catch (error) {
+          setCatalogError(error.message || 'Unable to add price catalogue item');
+        } finally {
+          setCatalogPending(false);
+        }
+      }
+
+      async function updateCatalogItem(item, changes) {
+        setCatalogPending(true);
+        setCatalogError('');
+        try {
+          const response = await fetch(`/api/billing/catalog/${encodeURIComponent(item.id)}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(changes),
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || 'Unable to update billing catalogue item');
+          setCatalogItems((current) => current.map((entry) => entry.id === item.id ? data.item : entry));
+          setNotice(`${item.itemName} price updated`);
+        } catch (error) {
+          setCatalogError(error.message || 'Unable to update billing catalogue item');
+        } finally {
+          setCatalogPending(false);
+        }
+      }
+      setStaffAccounts(data.staff);
+      setShowStaffModal(true);
+    } catch {
+      setNotice('Authentication service is unavailable');
+    }
+  }
+
+  async function createStaffAccount(event) {
+    event.preventDefault();
+    setStaffError('');
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    try {
+      const response = await fetch('/api/staff', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(Object.fromEntries(form.entries())),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        setStaffError(data.error || 'Unable to create staff account');
+        return;
+      }
+      setStaffAccounts((current) => [data.user, ...current]);
+      setNotice(`Staff account created for ${data.user.name}`);
+      formElement.reset();
+    } catch {
+      setStaffError('Authentication service is unavailable');
+    }
+  }
+
+  async function changeStaffStatus(staff) {
+    const status = staff.status === 'Active' ? 'Inactive' : 'Active';
+    try {
+      const response = await fetch(`/api/staff/${encodeURIComponent(staff.id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        setStaffError(data.error || 'Unable to update staff account');
+        return;
+      }
+      setStaffAccounts((current) => current.map((account) => account.id === staff.id ? data.user : account));
+      setStaffError('');
+      setNotice(`${staff.name || staff.email} ${status === 'Active' ? 'activated' : 'deactivated'}`);
+    } catch {
+      setStaffError('Authentication service is unavailable');
+    }
+  }
+
+  async function deleteStaffAccount(staff) {
+    if (!window.confirm(`Permanently delete ${staff.name || staff.email}'s account? This cannot be undone.`)) return;
+    try {
+      const response = await fetch(`/api/staff/${encodeURIComponent(staff.id)}`, { method: 'DELETE' });
+      const data = await response.json();
+      if (!response.ok) {
+        setStaffError(data.error || 'Unable to delete staff account');
+        return;
+      }
+      setStaffAccounts((current) => current.filter((account) => account.id !== staff.id));
+      setStaffError('');
+      setNotice(`Account deleted for ${staff.name || staff.email}`);
+    } catch {
+      setStaffError('Authentication service is unavailable');
+    }
+  }
+
+  const navDepartments = isAdmin
+    ? departments.filter(({ id }) => id !== 'all')
+    : departments.filter(({ id }) => id === userDepartment);
+  const groupedDepartments = [...new Set(navDepartments.map(({ group }) => group))];
+
+  if (authStatus === 'loading') return <LoginScreen loading />;
+  if (!session) return <LoginScreen update={update} />;
+
+  return (
+    <div className="hospital-app">
+      <aside className="sidebar">
+        <a className="brand" href="#workspace" aria-label="Afya Kakuma home" onClick={() => setDepartmentFilter('all')}>
+          <span className="brand-mark">A</span>
+          <span><strong>Afya Kakuma</strong><small>Care operations</small></span>
+        </a>
+        {isAdmin && <button className={`nav-item ${currentDepartment === 'all' ? 'active' : ''}`} onClick={() => setDepartmentFilter('all')}>
+          <span className="nav-symbol">▦</span><span>Patient flow</span><span className="nav-count">{patients.filter((patient) => patient.department !== 'discharged').length}</span>
+        </button>}
+        <div className="nav-scroll">
+          {groupedDepartments.map((group) => (
+            <section className="nav-group" key={group}>
+              <p className="nav-heading">{group}</p>
+              {navDepartments.filter((department) => department.group === group).map((department) => (
+                <button className={`nav-item ${currentDepartment === department.id ? 'active' : ''}`} key={department.id} onClick={() => setDepartmentFilter(department.id)}>
+                  <span className="nav-dot" /><span>{department.label}</span>{counts[department.id] > 0 && <span className="nav-count">{counts[department.id]}</span>}
+                </button>
+              ))}
+            </section>
+          ))}
+        </div>
+        <div className="sidebar-footer"><span className="online-dot" /> Local workspace <span className="offline-tag">Offline ready</span></div>
+      </aside>
+
+      <main className="main-area" id="workspace">
+        <header className="topbar">
+          <div className="breadcrumb">Facility <span>/</span> <strong>{currentDepartment === 'all' ? 'Patient flow' : departmentName(currentDepartment)}</strong></div>
+          <div className="topbar-right"><span className="staff-identity">{user.name || user.email}<small>{user.role}</small></span><span className="today-label">{new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date())}</span>{isAdmin && <><button className="secondary-button staff-manage-button" onClick={openStaffAccounts}>User management</button><button className="secondary-button staff-manage-button" onClick={openBillingCatalog}>Prices</button></>}{canViewBilling && <button className="secondary-button staff-manage-button" onClick={() => document.getElementById('billing-report')?.scrollIntoView({ behavior: 'smooth' })}>Billing report</button>}<button className="secondary-button signout-button" onClick={() => signOut({ redirect: false })}>Sign out</button></div>
+        </header>
+
+        <div className="page-content">
+          <div className="page-title-row">
+            <div><p className="eyebrow">{isAdmin ? 'HOSPITAL OPERATIONS' : `${user.role.toUpperCase()} DASHBOARD`}</p><h1>{currentDepartment === 'all' ? 'Patient flow' : departmentName(currentDepartment)}</h1><p className="page-subtitle">{isAdmin ? 'Registration, care routing and department handoffs in one place.' : `Your assigned ${departmentName(currentDepartment).toLowerCase()} queue and patient handoffs.`}</p></div>
+            {(isAdmin || currentDepartment === 'registration') && <button className="primary-button" onClick={() => setShowRegistration(true)}><span aria-hidden="true">+</span> Register patient</button>}
+          </div>
+
+          <section className="metric-row" aria-label="Hospital activity summary">
+            <Metric label={isAdmin ? 'Active visits' : 'Patients in queue'} value={isAdmin ? patients.filter((patient) => patient.department !== 'discharged').length : visiblePatients.length} tone="teal" />
+            <Metric label={isAdmin ? 'Awaiting assignment' : 'Urgent cases'} value={isAdmin ? counts.registration : visiblePatients.filter((patient) => patient.acuity === 'Urgent' || patient.acuity === 'Emergency').length} tone="amber" />
+            <Metric label={isAdmin ? 'In consultation' : 'Waiting handoff'} value={isAdmin ? counts.consultation : visiblePatients.filter((patient) => patient.status.toLowerCase().includes('waiting') || patient.status.toLowerCase().includes('ready')).length} tone="blue" />
+            <Metric label={isAdmin ? 'Inpatient' : 'New today'} value={isAdmin ? counts.maternity + counts.pediatric + counts['male-ward'] + counts['female-ward'] : visiblePatients.filter((patient) => new Date(patient.createdAt).toDateString() === new Date().toDateString()).length} tone="coral" />
+          </section>
+
+          <div className="workspace-grid">
+            <section className="queue-panel">
+              <div className="section-heading">
+                <div><h2>{currentDepartment === 'all' ? 'Active patient queue' : `${departmentName(currentDepartment)} queue`}</h2><p>{visiblePatients.length} {visiblePatients.length === 1 ? 'patient' : 'patients'} in this view</p></div>
+                <label className="search-box"><span aria-hidden="true">⌕</span><input aria-label="Search patients" placeholder="Find patient" onChange={(event) => {
+                  const term = event.target.value.toLowerCase();
+                  document.querySelectorAll('[data-patient-name]').forEach((row) => { row.hidden = !row.dataset.patientName.includes(term); });
+                }} /></label>
+              </div>
+              <div className="queue-table-wrap">
+                <table className="queue-table">
+                  <thead><tr><th>Patient</th><th>Reason for visit</th><th>Location</th><th>Status</th></tr></thead>
+                  <tbody>
+                    {visiblePatients.map((patient) => (
+                      <tr key={patient.id} data-patient-name={patient.name.toLowerCase()} className={patient.id === selectedId ? 'selected-row' : ''} onClick={() => selectPatient(patient)} tabIndex="0" onKeyDown={(event) => { if (event.key === 'Enter') selectPatient(patient); }}>
+                        <td><div className="patient-name-cell"><span className={`patient-avatar avatar-${patient.sex === 'Female' ? 'rose' : 'green'}`}>{patient.name.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()}</span><span><strong>{patient.name}</strong><small>{patient.age} years · {patient.sex}</small></span></div></td>
+                        <td className="complaint-cell">{patient.complaint}</td>
+                        <td>{patient.room || departmentName(patient.department)}</td>
+                        <td><span className={`status-pill ${patient.acuity === 'Emergency' ? 'status-emergency' : patient.department === 'registration' ? 'status-waiting' : 'status-active'}`}><i />{patient.status}</span></td>
+                      </tr>
+                    ))}
+                    {visiblePatients.length === 0 && <tr><td colSpan="4"><div className="empty-state"><span>◎</span><strong>No patients in this queue</strong><small>New registrations and department referrals will appear here.</small></div></td></tr>}
+                  </tbody>
+                </table>
+              </div>
+              <div className="queue-footer"><span>Prototype only: patient data is local and not encrypted</span><button onClick={() => { if (isAdmin) setDepartmentFilter('all'); setSelectedId(null); }}>Clear selection</button></div>
+            </section>
+
+            <aside className="detail-panel">
+              {selectedPatient ? <>
+                <div className="detail-head"><div><p className="eyebrow">PATIENT RECORD</p><h2>{selectedPatient.name}</h2><p>{selectedPatient.age} years · {selectedPatient.sex}</p></div><button className="icon-button" aria-label="Clear selected patient" onClick={() => setSelectedId(null)}>×</button></div>
+                <div className="detail-meta"><div><span>Current location</span><strong>{selectedPatient.room || departmentName(selectedPatient.department)}</strong></div><div><span>Clinical priority</span><strong className={selectedPatient.acuity === 'Emergency' ? 'priority-emergency' : ''}>{selectedPatient.acuity}</strong></div></div>
+                <div className="complaint-box"><span>Presenting concern</span><p>{selectedPatient.complaint}</p></div>
+                {selectedPatient.doctor && <div className="assigned-doctor"><span className="doctor-avatar">DR</span><span><small>Referring clinician</small><strong>{selectedPatient.doctor} · {selectedPatient.room}</strong></span></div>}
+                <div className="workflow-actions">{renderActions()}</div>
+                <div className="history-block"><h3>Visit activity</h3>{selectedPatient.history.slice(0, 4).map((item, index) => <div className="history-item" key={`${item.time}-${index}`}><span className="history-line" /><div><strong>{item.label}</strong><small>{new Date(item.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small></div></div>)}</div>
+              </> : <div className="selection-empty"><span>↖</span><h2>Select a patient</h2><p>Choose someone in the queue to review their visit and continue care routing.</p>{(isAdmin || currentDepartment === 'registration') && <button className="secondary-button" onClick={() => setShowRegistration(true)}>Register new patient</button>}</div>}
+            </aside>
+          </div>
+          {canViewBilling && <section className="billing-report" id="billing-report">
+            <div className="section-heading">
+              <div><p className="eyebrow">CHARGES</p><h2>Medicine and laboratory billing</h2><p>Itemized charges recorded from prescriptions and laboratory orders.</p></div>
+              <div className="billing-report-total"><span>Total priced charges</span><strong>{formatKES(billingReport.totalCharges)}</strong></div>
+            </div>
+            {billingError && <p className="form-error" role="alert">{billingError}</p>}
+            {billingReport.unpricedCount > 0 && <p className="billing-warning">{billingReport.unpricedCount} older order(s) have no saved price and are excluded from the total.</p>}
+            <div className="queue-table-wrap">
+              <table className="queue-table billing-table">
+                <thead><tr><th>Date</th><th>Patient</th><th>Item</th><th>Type</th><th>Qty</th><th>Unit price</th><th>Charge</th><th>Status</th></tr></thead>
+                <tbody>
+                  {billingReport.items.map((item) => <tr key={`${item.category}-${item.id}`}>
+                    <td>{new Date(item.createdAt).toLocaleDateString()}</td>
+                    <td><strong>{item.patientName}</strong><small>{item.uniqueHealthId}</small></td>
+                    <td>{item.itemName}</td>
+                    <td>{item.category}</td>
+                    <td>{item.quantity}</td>
+                    <td>{formatKES(item.unitPrice)}</td>
+                    <td><strong>{formatKES(item.total)}</strong></td>
+                    <td>{item.status}</td>
+                  </tr>)}
+                  {billingReport.items.length === 0 && <tr><td colSpan="8"><div className="empty-state"><strong>No medicine or laboratory charges recorded yet</strong></div></td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </section>}
+          <footer className="page-footer"><span>Afya Kakuma · Clinical operations</span><span>Prototype · not for real patient data</span></footer>
+        </div>
+      </main>
+
+      {showRegistration && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowRegistration(false); }}>
+        <section className="registration-modal" role="dialog" aria-modal="true" aria-labelledby="registration-heading">
+          <div className="modal-heading"><div><p className="eyebrow">FRONT DESK</p><h2 id="registration-heading">Register and assign patient</h2></div><button className="icon-button" aria-label="Close registration" onClick={() => setShowRegistration(false)}>×</button></div>
+          {registrationError && <p className="form-error" role="alert">{registrationError}</p>}
+          {cliniciansError && <p className="form-error" role="alert">{cliniciansError}</p>}
+          <form className="registration-form" onSubmit={registerPatient}>
+            <div className="form-grid">
+              <label>First name<input name="firstName" autoFocus required /></label>
+              <label>Last name<input name="lastName" required /></label>
+              <label>Date of birth<input name="dateOfBirth" type="date" max={new Date().toISOString().slice(0, 10)} required /></label>
+              <label>Sex<select name="sex"><option>Female</option><option>Male</option><option>Other</option></select></label>
+              <label>Next of kin<input name="nextOfKin" required /></label>
+              <label>Household code<input name="householdCode" required /></label>
+              <label className="form-wide">Presenting concern<input name="complaint" required placeholder="Main symptom or reason for visit" /></label>
+              <label>Priority<select name="acuity"><option>Routine</option><option>Urgent</option><option>Emergency</option></select></label>
+              <label>Consulting clinician<select name="clinicianId" value={selectedClinicianId} onChange={(event) => setSelectedClinicianId(event.target.value)} required disabled={cliniciansLoading || clinicians.length === 0}>
+                {clinicians.length === 0 && <option value="">{cliniciansLoading ? 'Loading clinicians…' : 'No clinicians available'}</option>}
+                {clinicians.map((clinician) => <option key={clinician.id} value={clinician.id}>{clinician.name || clinician.department}</option>)}
+              </select></label>
+              <label className="form-wide">Consultation room<select name="room"><option value="">Assign room later</option>{rooms.map((room) => <option key={room}>{room}</option>)}</select></label>
+            </div>
+            <div className="modal-actions"><button className="secondary-button" type="button" onClick={() => setShowRegistration(false)}>Cancel</button><button className="primary-button" type="submit" disabled={registrationPending || cliniciansLoading || clinicians.length === 0}>{registrationPending ? 'Registering…' : 'Register and assign to clinician'}</button></div>
+          </form>
+        </section>
+      </div>}
+      {showStaffModal && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowStaffModal(false); }}><section className="registration-modal staff-modal" role="dialog" aria-modal="true" aria-labelledby="staff-heading"><div className="modal-heading"><div><p className="eyebrow">ADMINISTRATION</p><h2 id="staff-heading">User management</h2></div><button className="icon-button" aria-label="Close user management" onClick={() => setShowStaffModal(false)}>×</button></div>{staffError && <p className="form-error" role="alert">{staffError}</p>}<div className="staff-list">{staffAccounts.map((staff) => { const isCurrentUser = staff.id === user.id; return <div className="staff-row" key={staff.id}><span className="staff-initials">{(staff.name || staff.email).split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase()}</span><span><strong>{staff.name || staff.email}</strong><small>{staff.email} · {staff.role} · {departmentName(staff.department)}</small></span><span className={`staff-status ${staff.status === 'Inactive' ? 'inactive' : ''}`}>{staff.status}</span><div className="staff-actions"><button className="secondary-button" disabled={isCurrentUser} onClick={() => changeStaffStatus(staff)}>{staff.status === 'Active' ? 'Deactivate' : 'Activate'}</button><button className="text-button delete-staff-button" disabled={isCurrentUser} onClick={() => deleteStaffAccount(staff)}>Delete</button></div></div>; })}</div><h3 className="staff-form-title">Create staff login</h3><form className="registration-form" onSubmit={createStaffAccount}><div className="form-grid"><label>Full name<input name="name" required /></label><label>Email<input name="email" type="email" autoComplete="off" required /></label><label>Password<input name="password" type="password" autoComplete="new-password" minLength="12" required /><small className="field-hint">At least 12 characters. A bcrypt hash is stored.</small></label><label>Role<select name="role" value={newStaffRole} onChange={(event) => { const role = event.target.value; setNewStaffRole(role); setNewStaffDepartment(staffDepartments[role][0]); }}>{staffRoles.map((role) => <option key={role}>{role}</option>)}</select></label><label className="form-wide">Department dashboard<select name="department" value={newStaffDepartment} onChange={(event) => setNewStaffDepartment(event.target.value)}>{staffDepartments[newStaffRole].map((id) => <option key={id} value={id}>{departmentName(id)}</option>)}</select></label></div><div className="modal-actions"><button className="secondary-button" type="button" onClick={() => setShowStaffModal(false)}>Close</button><button className="primary-button" type="submit">Create account</button></div></form></section></div>}
+      {showBillingCatalog && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowBillingCatalog(false); }}>
+        <section className="registration-modal staff-modal billing-catalog-modal" role="dialog" aria-modal="true" aria-labelledby="catalog-heading">
+          <div className="modal-heading"><div><p className="eyebrow">ADMINISTRATION</p><h2 id="catalog-heading">Medicine and test prices</h2></div><button className="icon-button" aria-label="Close price catalogue" onClick={() => setShowBillingCatalog(false)}>×</button></div>
+          <p className="symptom-help">Only administrators can change these prices. Each prescription and test saves a price snapshot for billing.</p>
+          {catalogError && <p className="form-error" role="alert">{catalogError}</p>}
+          <form className="catalog-create-form" onSubmit={createCatalogItem}>
+            <label className="field-label">Category<select value={catalogCategory} onChange={(event) => setCatalogCategory(event.target.value)}><option>Medicine</option><option>Laboratory</option></select></label>
+            <label className="field-label">Item name<input value={catalogName} onChange={(event) => setCatalogName(event.target.value)} required maxLength="160" /></label>
+            <label className="field-label">Price in KES<input type="number" min="0" step="0.01" value={catalogPrice} onChange={(event) => setCatalogPrice(event.target.value)} placeholder="Leave blank until priced" /></label>
+            <button className="primary-button" type="submit" disabled={catalogPending}>{catalogPending ? 'Adding…' : 'Add item'}</button>
+          </form>
+          <div className="catalog-list">
+            {catalogItems.map((item) => <div className="catalog-row" key={item.id}>
+              <span><strong>{item.itemName}</strong><small>{item.category} · {item.isActive ? 'Active' : 'Inactive'}</small></span>
+              <label className="catalog-price-field"><span>KES</span><input type="number" min="0" step="0.01" aria-label={`${item.itemName} price in KES`} value={item.unitPrice ?? ''} placeholder="Not priced" onChange={(event) => setCatalogItems((current) => current.map((entry) => entry.id === item.id ? { ...entry, unitPrice: event.target.value } : entry))} /></label>
+              <button className="secondary-button" disabled={catalogPending || item.unitPrice === ''} onClick={() => updateCatalogItem(item, { unitPrice: item.unitPrice === '' ? null : item.unitPrice })}>Save price</button>
+              <button className="text-button" disabled={catalogPending} onClick={() => updateCatalogItem(item, { isActive: !item.isActive })}>{item.isActive ? 'Deactivate' : 'Activate'}</button>
+            </div>)}
+            {catalogItems.length === 0 && <div className="empty-state"><strong>No prices added yet</strong><small>Add medicine and laboratory items above.</small></div>}
+          </div>
+          <div className="modal-actions"><button className="secondary-button" onClick={() => setShowBillingCatalog(false)}>Done</button></div>
+        </section>
+      </div>}
+      {notice && <div className="toast" role="status">{notice}</div>}
+    </div>
+  );
+
+  function renderActions() {
+    const awaitingPharmacy = selectedPatient?.status === 'Prescription sent to pharmacy';
+    if (selectedPatient.department === 'registration') return <><p className="action-label">CONSULTATION SCHEDULING</p><label className="field-label">Assign clinician<select value={selectedPatient.clinicianId || ''} onChange={(event) => { const clinician = clinicians.find((item) => item.id === event.target.value); changePatient(selectedPatient.id, { clinicianId: event.target.value, doctor: clinician?.name || '' }, ''); }}><option value="" disabled>Select clinician</option>{clinicians.map((clinician) => <option key={clinician.id} value={clinician.id}>{clinician.name || clinician.department}</option>)}</select></label><label className="field-label">Consultation room<select value={selectedPatient.room || rooms[0]} onChange={(event) => changePatient(selectedPatient.id, { room: event.target.value }, '')}>{rooms.map((room) => <option key={room}>{room}</option>)}</select></label><button className="primary-button action-button" onClick={sendToConsultation}>Schedule consultation <span>→</span></button></>;
+    if (selectedPatient.department === 'consultation') return (
+      <>
+        <p className="action-label">DOCTOR WORKFLOW</p>
+        {selectedPatient.labResult && <div className="result-box"><strong>Lab result</strong><p>{selectedPatient.labResult}</p></div>}
+        {selectedPatient.status === 'Waiting for laboratory results' && <div className="order-box"><span>Laboratory status</span><strong>{selectedPatient.labOrder} — pending</strong></div>}
+        <section className="symptom-editor" aria-labelledby="symptom-heading">
+          <p className="action-label" id="symptom-heading">REPORTED SIGNS &amp; SYMPTOMS</p>
+          <p className="symptom-help">Select the symptoms the patient reports. Test suggestions are prompts only; use clinical judgement and facility protocols.</p>
+          <div className="symptom-grid">
+            {symptomOptions.map((symptom) => <label key={symptom}><input type="checkbox" checked={selectedSymptoms.includes(symptom)} onChange={(event) => setSelectedSymptoms((current) => event.target.checked ? [...current, symptom] : current.filter((item) => item !== symptom))} />{symptom}</label>)}
+          </div>
+          <label className="field-label">Additional symptom details<textarea rows="2" value={symptomNotes} onChange={(event) => setSymptomNotes(event.target.value)} placeholder="Other symptoms or relevant details reported by the patient" /></label>
+          <button className="secondary-button action-button" type="button" onClick={saveReportedSymptoms} disabled={symptomSavePending}>{symptomSavePending ? 'Saving…' : 'Save reported symptoms'}</button>
+        </section>
+        {suggestedLabTests.length > 0 && <p className="suggestion-note">Commonly considered for selected symptoms: {suggestedLabTests.join(', ')}. Suggestions are not diagnoses or automatic orders.</p>}
+        {labOrderError && <p className="form-error" role="alert">{labOrderError}</p>}
+        <form className="inline-form" onSubmit={orderLab}>
+          <label className="field-label">Select laboratory test<select name="labOrder" defaultValue="" required disabled={pricedLabItems.length === 0}><option value="" disabled>{pricedLabItems.length ? 'Select an admin-priced test' : 'No priced tests available'}</option>{pricedLabItems.map((item) => <option key={item.id} value={item.itemName}>{item.itemName} · {formatKES(item.unitPrice)}{suggestedLabTests.includes(item.itemName) ? ' — commonly considered' : ''}</option>)}</select></label>
+          <label className="field-label">Priority<select name="labPriority" defaultValue="Routine"><option>Routine</option><option>Urgent</option><option>Critical</option></select></label>
+          {pricedLabItems.length === 0 && <p className="symptom-help">Ask an administrator to add laboratory tests and prices before ordering.</p>}
+          {awaitingPharmacy && <p className="symptom-help">Prescription is with pharmacy. Wait for the pharmacist to confirm dispensing.</p>}
+          <button className="secondary-button action-button" type="submit" disabled={labOrderPending || pricedLabItems.length === 0 || awaitingPharmacy}>{labOrderPending ? 'Sending…' : 'Send selected test to lab'}</button>
+        </form>
+        <form className="inline-form prescription-form" onSubmit={sendPrescription}>
+          <p className="action-label">PRESCRIBE MEDICINES</p>
+          {prescriptionLines.map((line, index) => {
+            const selectedMedicine = pricedMedicineItems.find((item) => item.id === line.catalogItemId);
+            return <div className="prescription-line" key={`prescription-${index}`}>
+              <label className="field-label form-wide">Medicine<select value={line.catalogItemId} required onChange={(event) => setPrescriptionLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, catalogItemId: event.target.value } : item))}>
+                <option value="" disabled>{pricedMedicineItems.length ? 'Select an admin-priced medicine' : 'No priced medicines available'}</option>
+                {pricedMedicineItems.map((item) => <option key={item.id} value={item.id}>{item.itemName} · {formatKES(item.unitPrice)}</option>)}
+              </select></label>
+              <label className="field-label">Dose<input required maxLength="200" value={line.dosage} placeholder="e.g. 1 tablet" onChange={(event) => setPrescriptionLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, dosage: event.target.value } : item))} /></label>
+              <label className="field-label">Frequency<input required maxLength="200" value={line.frequency} placeholder="e.g. twice daily" onChange={(event) => setPrescriptionLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, frequency: event.target.value } : item))} /></label>
+              <label className="field-label">Route<select value={line.route} onChange={(event) => setPrescriptionLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, route: event.target.value } : item))}><option>Oral</option><option>Topical</option><option>Inhaled</option><option>Intramuscular</option><option>Intravenous</option><option>Other</option></select></label>
+              <label className="field-label">Duration<input required maxLength="80" value={line.duration} placeholder="e.g. 5 days" onChange={(event) => setPrescriptionLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, duration: event.target.value } : item))} /></label>
+              <label className="field-label">Quantity<input required type="number" min="1" max="10000" value={line.quantity} onChange={(event) => setPrescriptionLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, quantity: Number(event.target.value) } : item))} /></label>
+              <label className="field-label form-wide">Instructions<input maxLength="1000" value={line.instructions} placeholder="Optional instructions" onChange={(event) => setPrescriptionLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, instructions: event.target.value } : item))} /></label>
+              {selectedMedicine && <p className="prescription-price">Admin-set unit price: <strong>{formatKES(selectedMedicine.unitPrice)}</strong></p>}
+              {prescriptionLines.length > 1 && <button type="button" className="text-button prescription-remove" onClick={() => setPrescriptionLines((current) => current.filter((_, itemIndex) => itemIndex !== index))}>Remove medicine</button>}
+            </div>;
+          })}
+          {prescriptionError && <p className="form-error" role="alert">{prescriptionError}</p>}
+          {pricedMedicineItems.length === 0 && <p className="symptom-help">Ask an administrator to add medicine names and prices before prescribing.</p>}
+          <button type="button" className="text-button" onClick={() => setPrescriptionLines((current) => [...current, createPrescriptionLine()])} disabled={pricedMedicineItems.length === 0}>+ Add another medicine</button>
+          <button className="secondary-button action-button" type="submit" disabled={prescriptionPending || pricedMedicineItems.length === 0 || awaitingPharmacy}>{prescriptionPending ? 'Sending…' : 'Send prescription to pharmacy'}</button>
+        </form>
+        <div className="route-block"><label className="field-label">Refer to department<select value={routeDepartment} onChange={(event) => setRouteDepartment(event.target.value)}>{departments.filter(({ id, group }) => group === 'Specialist services' || id === 'emergency').map(({ id, label }) => <option value={id} key={id}>{label}</option>)}</select></label><button className="secondary-button action-button" onClick={routeForService}>Create referral</button></div>
+        <div className="route-block"><label className="field-label">Admit to ward<select value={admitWard} onChange={(event) => setAdmitWard(event.target.value)}>{departments.filter(({ group }) => group === 'Inpatient').map(({ id, label }) => <option value={id} key={id}>{label}</option>)}</select></label><button className="secondary-button action-button" onClick={admitPatient}>Admit patient</button></div>
+        <button className="text-button" onClick={dischargePatient}>Complete visit and discharge</button>
+      </>
+    );
+    if (selectedPatient.department === 'laboratory') return <><p className="action-label">LABORATORY</p><div className="order-box"><span>Requested test</span><strong>{selectedPatient.labOrder}</strong><small>For {selectedPatient.name} · Ordered by {selectedPatient.doctor}</small></div>{selectedPatient.symptoms?.length > 0 && <div className="complaint-box"><span>Reported symptoms</span><p>{selectedPatient.symptoms.join(', ')}{selectedPatient.symptomNotes ? ` — ${selectedPatient.symptomNotes}` : ''}</p></div>}<form className="inline-form" onSubmit={saveLabResult}><label className="field-label">Result / interpretation<textarea rows="3" value={labResult} onChange={(event) => setLabResult(event.target.value)} placeholder="Enter result and relevant notes" required /></label><button className="primary-button action-button" type="submit" disabled={labOrderPending}>{labOrderPending ? 'Saving…' : 'Save result'}</button></form>{labOrderError && <p className="form-error" role="alert">{labOrderError}</p>}</>;
+    if (selectedPatient.department === 'pharmacy') {
+      const prescriptions = selectedPatient.prescriptions || [];
+      const total = prescriptions.reduce((sum, prescription) => sum + Number(prescription.unitPrice || 0) * prescription.quantity, 0);
+      return <>
+        <p className="action-label">PRESCRIBED MEDICINES</p>
+        {prescriptions.map((prescription) => <div className="prescription-summary" key={prescription.id}>
+          <strong>{prescription.drugName}</strong>
+          <span>{prescription.dosage} · {prescription.frequency} · {prescription.route} · {prescription.duration}</span>
+          {prescription.instructions && <small>{prescription.instructions}</small>}
+          <span>Quantity {prescription.quantity} · {formatKES(prescription.unitPrice)} each</span>
+          <strong className="prescription-line-total">{formatKES(Number(prescription.unitPrice || 0) * prescription.quantity)}</strong>
+        </div>)}
+        <div className="billing-total"><span>Prescription total</span><strong>{formatKES(total)}</strong></div>
+        {prescriptionError && <p className="form-error" role="alert">{prescriptionError}</p>}
+        <button className="primary-button action-button" onClick={dispenseMedication} disabled={prescriptionPending || prescriptions.length === 0}>{prescriptionPending ? 'Saving…' : 'Confirm dispensed'}</button>
+      </>;
+    }
+    if (['maternity', 'pediatric', 'male-ward', 'female-ward'].includes(selectedPatient.department)) return <><p className="action-label">INPATIENT CARE</p><div className="order-box"><span>Ward status</span><strong>{selectedPatient.status}</strong></div><button className="primary-button action-button" onClick={dischargePatient}>Discharge patient</button></>;
+    if (selectedPatient.department === 'discharged') return <><p className="action-label">VISIT COMPLETE</p><div className="order-box"><span>Outcome</span><strong>This visit is closed.</strong></div></>;
+    return <><p className="action-label">DEPARTMENT REFERRAL</p><div className="order-box"><span>Referral status</span><strong>{selectedPatient.status}</strong></div><button className="primary-button action-button" onClick={returnFromService}>Return to {selectedPatient.doctor || 'consultation'}</button></>;
+  }
+}
+
+function LoginScreen({ loading = false, update }) {
+  const [error, setError] = useState('');
+  const [pending, setPending] = useState(false);
+
+  async function submit(event) {
+    event.preventDefault();
+    setPending(true);
+    setError('');
+    const form = new FormData(event.currentTarget);
+    const result = await signIn('credentials', {
+      email: form.get('email'),
+      password: form.get('password'),
+      redirect: false,
+    });
+    if (result?.code === 'account-deactivated') {
+      setError('This account has been deactivated after three incorrect password attempts. Contact an administrator to restore access.');
+    } else if (result?.error === 'CredentialsSignin') {
+      setError('Email or password is incorrect, or this staff account has not been created.');
+    } else if (result?.error) {
+      setError('Sign-in service is unavailable. Check the database connection and Auth.js secret.');
+    } else {
+      await update?.();
+    }
+    setPending(false);
+  }
+
+  return <main className="login-screen"><form className="login-panel" onSubmit={submit}><div className="login-brand"><span className="brand-mark">A</span><span><strong>Afya Kakuma</strong><small>Staff access</small></span></div><p className="eyebrow">CLINICAL OPERATIONS</p><h1>Sign in to your workspace</h1><p className="login-copy">Your account opens the dashboard assigned to your role and department.</p>{error && <p className="form-error" role="alert">{error}</p>}<label className="login-label">Work email<input name="email" type="email" autoComplete="username" required /></label><label className="login-label">Password<input name="password" type="password" autoComplete="current-password" required /></label><button className="primary-button login-submit" disabled={loading || pending}>{loading ? 'Checking session…' : pending ? 'Signing in…' : 'Sign in'}</button><p className="login-security">Sign-in is verified by the facility authentication service.</p></form></main>;
+}
+
+function Metric({ label, value, tone }) {
+  return <div className="metric"><span className={`metric-icon metric-${tone}`} aria-hidden="true">{tone === 'teal' ? '↗' : tone === 'amber' ? '◷' : tone === 'blue' ? '＋' : '▤'}</span><div><small>{label}</small><strong>{value}</strong></div></div>;
+}
+
+function departmentName(id) {
+  if (id === 'all') return 'All departments';
+  if (id === 'admin') return 'Administration';
+  if (id === 'triage') return 'Registration';
+  if (id === 'discharged') return 'Discharged';
+  return departments.find((department) => department.id === id)?.label || 'Department';
+}
+
+export default App;

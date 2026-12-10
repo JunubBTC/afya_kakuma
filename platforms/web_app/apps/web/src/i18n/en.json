@@ -1,0 +1,28 @@
+{
+  "patient": {
+    "registrationTitle": "Patient Registration",
+    "firstName": "First Name",
+    "lastName": "Last Name",
+    "preferredName": "Preferred Name",
+    "sex": "Sex",
+    "dateOfBirth": "Date of Birth",
+    "age": "Age",
+    "phoneNumber": "Phone Number",
+    "nextOfKin": "Next of Kin",
+    "nextOfKinPhone": "Next of Kin Phone",
+    "householdCode": "Household Code",
+    "identitySource": "Identity Source",
+    "identityNumber": "Identity Number",
+    "photoCapture": "Photo Capture",
+    "fuzzySearch": "Fuzzy Search",
+    "forCommonNames": "(for common names like Mohammed Abdi)",
+    "successfullyRegistered": "Successfully registered",
+    "registrationFailed": "Registration failed, please try again",
+    "online": "Online",
+    "offline": "Offline"
+  },
+  "common": {
+    "online": "Online",
+    "offline": "Offline"
+  }
+}

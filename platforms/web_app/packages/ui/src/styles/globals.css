@@ -1,0 +1,286 @@
+/*!
+ * Ocean Beacon Design System - Global Styles
+ * Strictly #FFFFFF background, no gradients, specific color palette
+ */
+
+/* Root variables - Ocean Beacon palette */
+:root {
+  --mya: #0D3C72;        /* Primary text, headers, active states, primary borders */
+  --betta-blue: #086981; /* Primary buttons, links, key icons */
+  --turquoise: #0FA985;  /* Success states, positive actions, active indicators */
+  --juliette: #EAD134;   /* Warnings, highlights, attention-grabbing badges */
+  --white: #FFFFFF;      /* Strict white background everywhere */
+  --black: #000000;      /* Text color */
+  --dark-gray: #333333;  /* Secondary text */
+  --light-gray: #F5F5F5; /* Light backgrounds */
+  --white-smoke: #F8F8F8; /* Alternative light backgrounds */
+}
+
+/* Enforce white background - no exceptions */
+body,
+html #root,
+.app {
+  background-color: var(--white) !important;
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* Ensure all sections have white background */
+section,
+div,
+article,
+aside,
+nav,
+header,
+footer,
+main {
+  background-color: var(--white) !important;
+}
+
+/* Link styles */
+a {
+  color: var(--betta-blue);
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+a:hover {
+  color: var(--turquoise);
+  text-decoration: underline;
+}
+
+/* Button styles */
+button {
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+/* Base button styles */
+.btn-primary {
+  background-color: var(--betta-blue);
+  color: var(--white);
+  border: none;
+  padding: 8px 16px;
+  border-radius: 4px;
+  font-weight: 500;
+  font-size: 14px;
+}
+
+.btn-primary:hover {
+  background-color: var(--turquoise);
+  color: var(--white);
+}
+
+.btn-primary:focus {
+  outline: 2px solid var(--mya);
+  outline-offset: 2px;
+}
+
+.btn-secondary {
+  background-color: transparent;
+  color: var(--mya);
+  border: 2px solid var(--mya);
+  padding: 8px 16px;
+  border-radius: 4px;
+  font-weight: 500;
+  font-size: 14px;
+}
+
+.btn-secondary:hover {
+  background-color: var(--mya);
+  color: var(--white);
+}
+
+.btn-success {
+  background-color: var(--turquoise);
+  color: var(--white);
+  border: none;
+  padding: 8px 16px;
+  border-radius: 4px;
+  font-weight: 500;
+  font-size: 14px;
+}
+
+.btn-success:hover {
+  background-color: #0d8f9a; /* Slightly darker turquoise */
+}
+
+.btn-warning {
+  background-color: var(--juliette);
+  color: var(--mya); /* Ensure dark text on yellow */
+  border: none;
+  padding: 8px 16px;
+  border-radius: 4px;
+  font-weight: 500;
+  font-size: 14px;
+}
+
+.btn-warning:hover {
+  background-color: #f0c200; /* Slightly darker Juliette */
+}
+
+.btn-danger {
+  background-color: #ff4d4d;
+  color: var(--white);
+  border: none;
+  padding: 8px 16px;
+  border-radius: 4px;
+  font-weight: 500;
+  font-size: 14px;
+}
+
+/* Badge styles */
+.badge-primary {
+  background-color: var(--betta-blue);
+  color: var(--white);
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.badge-success {
+  background-color: var(--turquoise);
+  color: var(--white);
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.badge-warning {
+  background-color: var(--juliette);
+  color: var(--mya); /* Dark text on yellow for contrast */
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.badge-danger {
+  background-color: #ff4d4d;
+  color: var(--white);
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+/* Input styles */
+.input-field {
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 14px;
+  border: 1px solid #CCCCCC;
+  border-radius: 4px;
+  background-color: var(--white);
+  color: var(--mya);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.input-field:focus {
+  outline: none;
+  border-color: var(--betta-blue);
+  box-shadow: 0 0 0 2px rgba(8, 105, 129, 0.15);
+}
+
+/* Card styles */
+.card {
+  background-color: var(--white);
+  border: 1px solid #E0E0E0;
+  border-radius: 8px;
+  padding: 16px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+/* Table styles */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0;
+}
+
+th,
+td {
+  padding: 8px 12px;
+  border-bottom: 1px solid #E0E0E0;
+  text-align: left;
+}
+
+th {
+  background-color: var(--white);
+  font-weight: 600;
+  color: var(--mya);
+}
+
+tr:hover td {
+  background-color: var(--light-gray);
+}
+
+/* Alert/Message styles */
+.alert {
+  padding: 10px 16px;
+  margin: 10px 0;
+  border-radius: 4px;
+}
+
+.alert-info {
+  background-color: #E3F2FD;
+  color: var(--mya);
+  border: 1px solid #BBDEFB;
+}
+
+.alert-success {
+  background-color: #E8F5E9;
+  color: var(--turquoise);
+  border: 1px solid #C8E6C9;
+}
+
+.alert-warning {
+  background-color: #FFF3E0;
+  color: var(--juliette);
+  border: 1px solid #FFE0B2;
+}
+
+.alert-danger {
+  background-color: #FFEBEE;
+  color: #C62828;
+  border: 1px solid #EF9A9A;
+}
+
+/* Form label styles */
+label {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: 500;
+  color: var(--mya);
+  font-size: 14px;
+}
+
+/* Focus outlines for accessibility */
+*:focus-visible {
+  outline: 2px solid var(--mya);
+  outline-offset: 2px;
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* High contrast mode */
+@media (forced-colors: active) {
+  .btn-primary {
+    forced-color-adjust: none;
+  }
+  .btn-warning {
+    forced-color-adjust: none;
+  }
+}

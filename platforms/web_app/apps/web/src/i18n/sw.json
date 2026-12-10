@@ -1,0 +1,28 @@
+{
+  "patient": {
+    "registrationTitle": "Uthibitisho wa Patiens",
+    "firstName": "Jina la Kwanza",
+    "lastName": "Jina la Sele",
+    "preferredName": "Jina lililohusiana",
+    "sex": "Jinsia",
+    "dateOfBirth": "Tarehe ya Kuwaleta",
+    "age": "Umri",
+    "phoneNumber": "Nambari ya Simu",
+    "nextOfKin": "Mara nyingi",
+    "nextOfKinPhone": "Nambari ya Simu wa Mara nyingi",
+    "householdCode": "Kodi la Bhone",
+    "identitySource": "Suluhisho ya Id",
+    "identityNumber": "Nambari ya Id",
+    "photoCapture": "Kuambiana Pozi",
+    "fuzzySearch": "Kusafiri",
+    "forCommonNames": "( kwa jina la kawaida kama Mohammed Abdi )",
+    "successfullyRegistered": "Imehifadhi kwa success",
+    "registrationFailed": "Imefailishwa kuthibitishwa, jaribwe tena",
+    "online": "Mwerevu",
+    "offline": "Hajara usafiri"
+  },
+  "common": {
+    "online": "Mwerevu",
+    "offline": "Hajara usafiri"
+  }
+}

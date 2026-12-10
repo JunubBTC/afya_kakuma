@@ -1,0 +1,624 @@
+/// <prisma schema name="afya-kakuma" target="postgresql">
+/// Generates Prisma Client for Afya_Kakuma EMR/HMS
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// -------------------------------------------------------
+// ENUMERATIONS & CONSTANTS
+// -------------------------------------------------------
+
+enum UserRole {
+  CHW          // Community Health Worker
+  TriageNurse
+  Clinician    // Medical Officer
+  Pharmacist
+  LabTechnician
+  Nutritionist
+  MHPSCounselor
+  HMISClerk
+  WardNurse
+  SupplyChainOfficer
+  CampHealthCoordinator
+  Admin
+}
+
+enum PatientStatus {
+  Active
+  Inactive
+  Deceased
+}
+
+enum EncounterType {
+  Triage
+  Consultation
+  FollowUp
+  Delivery
+  ANC
+  Immunization
+  NutritionFollowUp
+  LabResult
+  Referral
+  Discharge
+}
+
+enum TriageColor {
+  Red     // Immediate
+  Yellow  // Delayed
+  Green   // Minor
+}
+
+enum MuhcColor {
+  Red    // < 115mm
+  Yellow // 115-124mm
+  Green  // >= 125mm
+}
+
+enum AnemiaSeverity {
+  Mild
+  Moderate
+  Severe
+}
+
+enum HydrationStatus {
+  None
+  Some
+  Severe
+}
+
+enum WoundType {
+  Clean
+  Infected
+  Chronic
+}
+
+enum BloodType {
+  A_POSITIVE
+  A_NEGATIVE
+  B_POSITIVE
+  B_NEGATIVE
+  AB_POSITIVE
+  AB_NEGATIVE
+  O_POSITIVE
+  O_NEGATIVE
+}
+
+enum DrugAllergyStatus {
+  NO_KNOWN_ALLERGIES
+  PENICILLIN
+  AMOXICILLIN
+  ASPIRIN
+  CODEINE
+  IV_CONTRAST
+  OTHER
+}
+
+enum DrugInteractionSeverity {
+  MINOR
+  MODERATE
+  MAJOR
+}
+
+enum KEMLStatus {
+  IN_STOCK
+  LOW_STOCK
+  OUT_OF_STOCK
+  DISCONTINUED
+}
+
+// -------------------------------------------------------
+// CORE ENTITIES
+// -------------------------------------------------------
+
+model User {
+  id                  String          @id @default(uuid())
+  name                String?
+  email               String          @unique
+  emailVerified       DateTime?
+  image               String?
+  password            String
+  role                UserRole
+  status              PatientStatus   @default(Active)
+  failedLoginAttempts Int             @default(0)
+  deactivationReason  String?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  // RBAC - what this user can access
+  patientIds          String[]        // IDs of patients they can access (for restricted roles)
+  encounterIds        String[]        // IDs of encounters they can access
+  department          String          @default("consultation")
+  mhpssNotes          MHPSSNote[]
+
+  // Audit
+  viewedPatientIds    String[]        // For audit logging
+  modifiedPatientIds  String[]        // For audit logging
+  modifiedEncounterIds String[]        // For audit logging
+  assignedConsultations ConsultationAppointment[] @relation("ConsultationClinician")
+  createdConsultations  ConsultationAppointment[] @relation("ConsultationAssignedBy")
+
+  @@index([role])
+  @@index([department])
+  @@index([email])
+}
+
+// -------------------------------------------------------
+// PATIENT & MASTER PATIENT INDEX
+// -------------------------------------------------------
+
+model Patient {
+  id                  String          @id @default(uuid())
+  uniqueHealthId      String          @unique // e.g., KAK-2026-00492
+  firstName           String
+  lastName            String
+  preferredName       String?         // For patients who prefer a nickname
+  sex                 String
+  dateOfBirth         DateTime
+  age                 Int?            // Calculated from DOB
+  phoneNumber         String?
+  nextOfKin           String          // Name of next of kin
+  nextOfKinPhone      String?         // Phone of next of kin
+  householdCode       String          // e.g., Block 4, Plot 12
+  photoUrl            String?         // Base64 or path to captured photo
+  identitySource      String?         // "UNHCR_BHA", "FacilityID", "SelfReport"
+  identityNumber      String?         // BHA number or other ID
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+  status              PatientStatus   @default(Active)
+
+  // Fuzzy search support
+  searchVector        String?         // For name matching variations
+
+  // Relationships
+  encounters          Encounter[]
+  nutritionRecords    NutritionRecord[]
+  pharmacyDispenses   PharmacyDispense[]
+  mhpssNotes          MHPSSNote[]
+  billingRecords      BillingRecord[]
+  referrals            Referral[]
+  photos               PatientPhoto[]
+  consultationAppointments ConsultationAppointment[]
+
+  @@index([uniqueHealthId])
+  @@index([householdCode])
+  @@index([searchVector])
+}
+
+model ConsultationAppointment {
+  id              String   @id @default(uuid())
+  patientId       String
+  patient         Patient  @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  clinicianId     String
+  clinician       User     @relation("ConsultationClinician", fields: [clinicianId], references: [id], onDelete: Restrict)
+  assignedById    String
+  assignedBy      User     @relation("ConsultationAssignedBy", fields: [assignedById], references: [id], onDelete: Restrict)
+  encounterId     String?  @unique
+  encounter       Encounter? @relation(fields: [encounterId], references: [id], onDelete: SetNull)
+  presentingConcern String
+  priority        String
+  room            String?
+  status          String   @default("Scheduled")
+  scheduledAt     DateTime @default(now())
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([clinicianId, status, scheduledAt])
+  @@index([assignedById, status])
+  @@index([patientId])
+}
+
+// -------------------------------------------------------
+// ENCOUNTERS (Clinical Visits)
+// -------------------------------------------------------
+
+model Encounter {
+  id                  String          @id @default(uuid())
+  patientId           String
+  patient             Patient         @relation(fields: [patientId], references: [id])
+  
+  encounterType        EncounterType
+  encounterDateTime   DateTime
+  location             String          // e.g., "Outpatient", "Ward 3", "Triage"
+  
+  // Triage data (if applicable)
+  triageColor         TriageColor?    // Red/Yellow/Green
+  temperature         Decimal?        // °C
+  heartRate           Decimal?        // bpm
+  respiratoryRate     Decimal?        // breaths/min
+  bloodPressureSystolic Decimal?      // mmHg
+  bloodPressureDiastolic Decimal?       // mmHg
+  oxygenSaturation    Decimal?        // %
+  painScore           Int?            // 0-10 scale
+  weight              Decimal?        // kg
+  height              Decimal?        // cm
+  muac                Decimal?        // MUAC in mm
+  muacColor           MuhcColor?      // Red/Yellow/Green
+  
+  // Vital signs auto-calculated
+  bmi                 Decimal?        // Body Mass Index
+  dosageWeightBand    String?         // For pediatric dosing
+  
+  // Clinical data
+  subjective          String?         // SOAP subjective
+  objective           String?         // SOAP objective
+  assessment           String?         // SOAP assessment
+  plan                String?         // SOAP plan
+  
+  // Diagnoses (ICD-11 codes)
+  primaryDiagnosis     String?         // ICD-11 code
+  secondaryDiagnoses  String[]        @default([]) // Array of ICD-11 codes
+  
+  // Medications prescribed
+  prescriptions       Prescription[]
+  consultationAppointment ConsultationAppointment?
+  
+  // Lab orders
+  labOrders           LabOrder[]
+  pharmacyDispenses   PharmacyDispense[]
+  billingRecords      BillingRecord[]
+  referrals            Referral[]
+  
+  // Referral information
+  referralId          String?         // If this was a referral
+  referredTo          String?         // Facility name
+  referralStatus      String?         // "Pending", "Received", "Treated", "Returned"
+  referralDateTime    DateTime?
+  symptoms            String[]        @default([])
+  symptomNotes        String?
+  
+  // Outcomes
+  discharged          Boolean          @default(false)
+  dischargeSummary    String?          // Discharge diagnosis/instructions
+  outcome             String?         // e.g., "Recovered", "Improved", "Transferred"
+  died                Boolean          @default(false)
+  
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  @@index([patientId])
+  @@index([encounterType])
+  @@index([encounterDateTime])
+}
+
+// -------------------------------------------------------
+// PRESCRIPTIONS (e-Prescribing)
+// -------------------------------------------------------
+
+model Prescription {
+  id                  String          @id @default(uuid())
+  encounterId         String
+  encounter           Encounter       @relation(fields: [encounterId], references: [id])
+  
+  drugName           String
+  genericName        String
+  strength            String          // e.g., "200mg"
+  dosage             String          // e.g., "500mg twice daily"
+  frequency           String          // e.g., "BD", "TDS"
+  route               String          // e.g., "Oral", "IM", "IV"
+  duration            String          // e.g., "7 days"
+  quantity            Int
+  instructions        String?         // Patient instructions
+  unitPrice           Decimal?        @db.Decimal(10, 2)
+  
+  // Safety alerts
+  allergyAlert       Boolean          @default(false)
+  interactionAlert   Boolean          @default(false)
+  pediatricDoseError Boolean         @default(false)
+  
+  // Status
+  dispensed          Boolean          @default(false)
+  dispensedAt        DateTime?
+  dispensedBy        String?          // Staff ID
+  returned           Boolean          @default(false)
+  returnedAt         DateTime?
+  
+  createdAt           DateTime        @default(now())
+}
+
+// -------------------------------------------------------
+// LAB ORDERS & RESULTS
+// -------------------------------------------------------
+
+model LabOrder {
+  id                  String          @id @default(uuid())
+  encounterId         String
+  encounter           Encounter       @relation(fields: [encounterId], references: [id])
+  
+  testName           String          // e.g., "HIV Rapid Test", "Blood Smear"
+  testType           String          // "Rapid", "Microscopy", "PCR", "Chemistry"
+  unitPrice          Decimal?        @db.Decimal(10, 2)
+  orderDateTime      DateTime
+  priority           String          // "Routine", "Urgent", "Critical"
+  
+  // Result (entered by lab tech)
+  resultValue         String?         // "Positive", "Negative", "Pending", or numeric value
+  resultDateTime      DateTime?
+  enteredBy           String          // Lab tech ID
+  
+  // Critical value alerts
+  isCriticalValue    Boolean          @default(false)
+  alertSentTo        String?          // Clinician who was notified
+  alertSentAt        DateTime?
+  
+  // Status
+  status             String          // "Ordered", "InProgress", "Completed", "Cancelled"
+  
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  @@index([encounterId])
+  @@index([testName])
+  @@index([isCriticalValue])
+}
+
+model BillingCatalogItem {
+  id          String   @id @default(uuid())
+  category    String
+  itemName    String
+  unitPrice   Decimal? @db.Decimal(10, 2)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([category, itemName])
+  @@index([category, isActive])
+}
+
+// -------------------------------------------------------
+// PHARMACY & INVENTORY
+// -------------------------------------------------------
+
+model Drug {
+  id                  String          @id @default(uuid())
+  name                String          // Generic name
+  brandName          String?         // Brand name
+  kelemCode          String          // Kenya Essential Medicines List code
+  category           String          // e.g., "Antibiotic", "Antimalarial", "Analgesic"
+  form               String          // e.g., "Tablet", "Capsule", "Injection", "Syrup"
+  strength            String          // e.g., "200mg/5ml"
+  dosageForm         String          // e.g., "Tablet"
+  quantity            Int             @default(0)
+  minimumStock       Int             @default(10) // Minimum stock level before alert
+  maximumStock       Int             // Max storage capacity
+  batchNumber        String?         // For batch tracking
+  expiryDate          DateTime?       // Expiry date
+  status              KEMLStatus      @default(IN_STOCK)
+  location           String          // e.g., "Pharmacy", "Ward 3", " fridge"
+  lastCountedAt      DateTime?
+  reorderLevel       Int             // Level at which to trigger reorder
+  supplier           String?         // Supplier name
+  cost               Decimal?        // Cost per unit
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  @@index([kelemCode])
+  @@index([expiryDate])
+  @@index([category])
+  dispenses           PharmacyDispense[]
+}
+
+// -------------------------------------------------------
+
+model PharmacyDispense {
+  id                  String          @id @default(uuid())
+  patientId           String
+  patient             Patient         @relation(fields: [patientId], references: [id])
+  encounterId         String
+  encounter           Encounter       @relation(fields: [encounterId], references: [id])
+  drugId              String
+  drug               Drug           @relation(fields: [drugId], references: [id])
+  quantityDispensed   Int
+  batchNumber         String
+  expiryDate          DateTime
+  dateDispensed       DateTime
+  dispensedBy         String          // Staff ID
+  instructions        String?
+  
+  // FEFO logic
+  assignedAt          DateTime        // When this batch was assigned
+  
+  // Status
+  administered        Boolean          @default(false)
+  returned            Boolean          @default(false)
+  
+  createdAt           DateTime        @default(now())
+}
+
+// -------------------------------------------------------
+// NUTRITION MODULE
+// -------------------------------------------------------
+
+model NutritionRecord {
+  id                  String          @id @default(uuid())
+  patientId           String
+  patient             Patient         @relation(fields: [patientId], references: [id])
+  
+  // MUAC tracking
+  muac               Decimal?        // MUAC in mm
+  muacColor           MuhcColor?      // Red/Yellow/Green
+  measurementDate    DateTime
+  
+  // Weight tracking
+  weight             Decimal?        // kg
+  weightDate          DateTime?
+  
+  // SAM/MAM enrollment
+  samMamStatus        String?         // "SAM", "MAM", "None"
+  enrollmentDate      DateTime?
+  targetWeightGain    Decimal?        // kg
+  currentWeightGain   Decimal?        // kg
+  
+  // RUTF/RUSF dispensing
+  rutfDispensed       Boolean          @default(false)
+  rusfDispensed       Boolean          @default(false)
+  rutfDate            DateTime?
+  
+  // Defaulter tracking
+  lastVisitDate       DateTime
+  daysSinceLastVisit  Int              // Calculated
+  defaulterStatus     Boolean          @default(false) // >2 consecutive visits missed
+  
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  @@index([patientId])
+  @@index([muacColor])
+  @@index([defaulterStatus])
+}
+
+// -------------------------------------------------------
+// MENTAL HEALTH & MHPSS
+// -------------------------------------------------------
+
+model MHPSSNote {
+  id                  String          @id @default(uuid())
+  patientId           String
+  patient             Patient         @relation(fields: [patientId], references: [id])
+  clinicianId         String          // Who documented this
+  clinician           User            @relation(fields: [clinicianId], references: [id])
+  
+  // Session details
+  sessionDate        DateTime
+  sessionType        String          // "Individual", "Group", "Family"
+  focusArea          String          // "GBV", "Trauma", "Stress", "Anxiety", "Depression", "Other"
+  
+  // Content (using JSONB for flexibility)
+  notes              Json              // Confidential notes
+  riskLevel          String           // "Low", "Medium", "High", "Critical"
+  safetyPlan         Json?             // Safety plan if GBV or high risk
+  
+  // Access control
+  isConfidential     Boolean          @default(true) // Restricted access role
+  
+  createdAt           DateTime        @default(now())
+}
+
+// -------------------------------------------------------
+// BILLING & TOKEN FEES
+// -------------------------------------------------------
+
+model BillingRecord {
+  id                  String          @id @default(uuid())
+  patientId           String
+  patient             Patient         @relation(fields: [patientId], references: [id])
+  
+  encounterId         String
+  encounter           Encounter       @relation(fields: [encounterId], references: [id])
+  
+  visitType           String          // "Consultation", "Procedure", "Delivery", etc.
+  tokenFee            Decimal          // Token amount charged
+  tokenStatus         String          // "Waived", "NGO-Covered", "TokenPaid", "Outstanding"
+  paymentMethod       String?         // "Cash", "M-Pesa", "Insurance", etc.
+  
+  // Generated invoices
+  invoiceNumber      String?         // Unique invoice number
+  
+  createdAt           DateTime        @default(now())
+}
+
+// -------------------------------------------------------
+// SETTINGS & REFERENCE DATA
+// -------------------------------------------------------
+
+model SystemSetting {
+  key                 String          @id
+  value               String?
+  type                String          // "string", "number", "boolean", "json"
+  updatedAt           DateTime        @updatedAt
+
+  @@unique([key])
+}
+
+// -------------------------------------------------------
+
+model ICD11Code {
+  id                  String          @id @default(uuid())
+  code                String          // ICD-11 code, e.g., "1A00.00"
+  titleEnglish        String          // English term
+  titleSwahili        String?         // Swahili translation
+  titleSomali         String?         // Somali translation
+  titleArabic         String?         // Arabic term (RTL)
+  category           String          // e.g., "Infectious diseases", "Conditions"
+  synonyms            Json            // Local colloquial terms/synonyms
+  isNotifiable       Boolean          @default(false) // IDSR notifiable disease
+  
+  createdAt           DateTime        @default(now())
+}
+
+// -------------------------------------------------------
+
+model Referral {
+  id                  String          @id @default(uuid())
+  fromFacility        String          // Sending facility
+  toFacility          String          // Receiving facility
+  patientId           String
+  patient             Patient         @relation(fields: [patientId], references: [id])
+  encounterId         String
+  encounter           Encounter       @relation(fields: [encounterId], references: [id])
+  
+  referralType        String          // "Internal", "External"
+  reason              String          // Clinical reason
+  urgency             String          // "Routine", "Urgent", "Emergency"
+  status              String          // "Pending", "Received", "Treated", "Returned", "Rejected"
+  dateCreated         DateTime
+  dateUpdated         DateTime?
+  returnedBy          String?         // Receiving facility staff
+  returnReason        String?         // Why it was returned
+  
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+}
+
+// -------------------------------------------------------
+
+model AuditLog {
+  id                  String          @id @default(uuid())
+  entityType          String          // "Patient", "Encounter", "Prescription", etc.
+  entityId            String          // ID of the entity
+  action              String          // "CREATE", "UPDATE", "DELETE", "VIEW"
+  userId              String          // Who performed the action
+  details             Json            // What changed
+  timestamp           DateTime        @default(now())
+  ipAddress           String?
+  userAgent           String?
+
+  @@index([entityType, entityId])
+  @@index([timestamp])
+}
+
+// -------------------------------------------------------
+
+model PatientPhoto {
+  id                  String          @id @default(uuid())
+  patientId           String
+  patient             Patient         @relation(fields: [patientId], references: [id])
+  imageUrl            String          // Path or base64
+  capturedAt          DateTime
+  capturedBy          String          // CHW/nurse/doctor ID
+  
+  createdAt           DateTime        @default(now())
+}
+
+// -------------------------------------------------------
+
+model Household {
+  id                  String          @id @default(uuid())
+  householdCode       String          @unique // e.g., "Block 4, Plot 12"
+  blockNumber         String
+  plotNumber          String
+  zone                String          // e.g., "Kakuma Block 4"
+  camp                String          // "Kakuma" or "Kalobeyei"
+  totalMembers        Int              // Number of registered patients in this household
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  @@index([householdCode])
+}
+
+// Seed data will be in packages/db/seed.js

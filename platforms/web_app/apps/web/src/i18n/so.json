@@ -1,0 +1,28 @@
+{
+  "patient": {
+    "registrationTitle": "Tarabu Qaran",
+    "firstName": "Ismaha Oo Dugsiyada",
+    "lastName": "Ismaha Oo Dugsiyada",
+    "preferredName": "Ismaha Oo Dugsiyada",
+    "sex": "Jinshaaf",
+    "dateOfBirth": "Taawo Birtu",
+    "age": "Ushaa",
+    "phoneNumber": "Tel number",
+    "nextOfKin": "Guud ahaa",
+    "nextOfKinPhone": "Tel number guud ahaa",
+    "householdCode": "Codka gobolka",
+    "identitySource": "Idil ku sameeyo",
+    "identityNumber": "Codka ka-soo baxay",
+    "photoCapture": "Fotorawaxaad",
+    "fuzzySearch": "Fuzzy Search",
+    "forCommonNames": "(kii jadankii ka kooban Mohammed Abdi)",
+    "successfullyRegistered": "Iyooodaysta waxaad uga hadlaysay",
+    "registrationFailed": "Ma ah fagaalka tarabu qaran",
+    "online": "Dhawr",
+    "offline": "Dhanacsan"
+  },
+  "common": {
+    "online": "Dhawr",
+    "offline": "Dhanacsan"
+  }
+}
