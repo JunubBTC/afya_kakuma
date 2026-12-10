@@ -207,6 +207,7 @@ model ConsultationAppointment {
   scheduledAt     DateTime @default(now())
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
+  pharmacyPayment PharmacyPayment?
 
   @@index([clinicianId, status, scheduledAt])
   @@index([assignedById, status])
@@ -368,6 +369,16 @@ model BillingCatalogItem {
 
   @@unique([category, itemName])
   @@index([category, isActive])
+}
+
+model PharmacyPayment {
+  id              String   @id @default(uuid())
+  appointmentId   String   @unique
+  appointment     ConsultationAppointment @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  amount          Decimal  @db.Decimal(10, 2)
+  paymentMethod   String
+  receivedBy      String
+  receivedAt      DateTime @default(now())
 }
 
 // -------------------------------------------------------

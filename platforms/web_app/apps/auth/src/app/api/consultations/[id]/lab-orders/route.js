@@ -20,9 +20,20 @@ const symptomOptions = [
 const labTestTypes = {
   'HIV Rapid Test': 'Rapid',
   'Malaria RDT': 'Rapid',
+  'Malaria Rapid Diagnostic Test': 'Rapid',
+  'Random Blood Glucose': 'Chemistry',
+  'Urine Pregnancy Test': 'Rapid',
   'Blood Smear microscopy': 'Microscopy',
   'CBC (Complete Blood Count)': 'Haematology',
+  'Complete Blood Count': 'Haematology',
   Urinalysis: 'Urinalysis',
+  'Stool Microscopy': 'Microscopy',
+  'Blood Group and Rh': 'Haematology',
+  'Hepatitis B Surface Antigen': 'Rapid',
+  'Widal Test': 'Serology',
+  'Liver Function Tests': 'Chemistry',
+  'Renal Function Tests': 'Chemistry',
+  'Sputum GeneXpert (TB)': 'Molecular',
 };
 
 export async function POST(request, { params }) {

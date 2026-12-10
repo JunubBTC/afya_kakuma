@@ -30,6 +30,11 @@ export async function GET() {
             select: {
               encounterDateTime: true,
               patient: { select: { id: true, firstName: true, lastName: true, uniqueHealthId: true } },
+              consultationAppointment: {
+                select: {
+                  pharmacyPayment: { select: { paymentMethod: true, receivedAt: true } },
+                },
+              },
             },
           },
         },
@@ -60,7 +65,11 @@ export async function GET() {
           quantity: prescription.quantity,
           unitPrice,
           total: unitPrice === null ? null : Number((unitPrice * prescription.quantity).toFixed(2)),
-          status: prescription.dispensed ? 'Dispensed' : 'Awaiting pharmacy',
+          status: prescription.dispensed
+            ? (prescription.encounter.consultationAppointment?.pharmacyPayment
+              ? `Paid (${prescription.encounter.consultationAppointment.pharmacyPayment.paymentMethod}) · Dispensed`
+              : 'Dispensed')
+            : 'Awaiting pharmacy',
           createdAt: prescription.createdAt,
           ...patient,
         };

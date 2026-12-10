@@ -104,6 +104,8 @@ function App() {
   const [catalogName, setCatalogName] = useState('');
   const [catalogCategory, setCatalogCategory] = useState('Medicine');
   const [catalogPrice, setCatalogPrice] = useState('');
+  const [editingCatalogItem, setEditingCatalogItem] = useState(null);
+  const [pharmacyPaymentMethod, setPharmacyPaymentMethod] = useState('Cash');
   const [billingReport, setBillingReport] = useState({ items: [], totalCharges: 0, unpricedCount: 0 });
   const [billingError, setBillingError] = useState('');
   const [clinicians, setClinicians] = useState([]);
@@ -214,6 +216,7 @@ function App() {
             symptomNotes: appointment.encounter?.symptomNotes || '',
             labOrder: latestLabOrder?.testName || '',
             labOrderId: latestLabOrder?.id || '',
+            labOrderPrice: latestLabOrder?.unitPrice ?? null,
             labResult: latestLabOrder?.resultValue === 'Pending' ? '' : latestLabOrder?.resultValue || '',
             prescriptions: sentToPharmacy
               ? (appointment.encounter?.prescriptions || []).filter((prescription) => !prescription.dispensed)
@@ -306,6 +309,7 @@ function App() {
             symptoms: encounter.symptoms,
             symptomNotes: encounter.symptomNotes || '',
             labOrder: order.testName,
+            labOrderPrice: order.unitPrice ?? null,
             labResult: order.resultValue === 'Pending' ? '' : order.resultValue || '',
             medication: '',
             createdAt: order.orderDateTime,
@@ -590,6 +594,7 @@ function App() {
         status: `Lab test ordered: ${testName}`,
         labOrder: testName,
         labOrderId: result.order.id,
+        labOrderPrice: result.order.unitPrice ?? null,
         labResult: '',
       }, `${testName} sent to the laboratory`);
       formElement.reset();
@@ -693,19 +698,31 @@ function App() {
 
   async function dispenseMedication() {
     if (!selectedPatient?.appointmentId) return;
+    const prescriptions = selectedPatient.prescriptions || [];
+    const total = prescriptions.reduce((sum, prescription) => sum + Number(prescription.unitPrice || 0) * prescription.quantity, 0);
+    if (!window.confirm(`Confirm ${formatKES(total)} received via ${pharmacyPaymentMethod}, then dispense the listed medicines to ${selectedPatient.name}?`)) return;
     setPrescriptionPending(true);
     setPrescriptionError('');
     try {
       const response = await fetch(`/api/pharmacy/orders/${encodeURIComponent(selectedPatient.appointmentId)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'dispense' }),
+        body: JSON.stringify({ action: 'pay-and-dispense', paymentMethod: pharmacyPaymentMethod }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Unable to complete pharmacy handoff');
       setPatients((current) => current.filter((patient) => patient.appointmentId !== selectedPatient.appointmentId));
       setSelectedId(null);
-      setNotice(`${data.dispensedCount} prescribed medicine${data.dispensedCount === 1 ? '' : 's'} dispensed`);
+      setNotice(`${formatKES(data.amount)} payment recorded via ${data.paymentMethod}; ${data.dispensedCount} prescribed medicine${data.dispensedCount === 1 ? '' : 's'} dispensed`);
+      try {
+        const billingResponse = await fetch('/api/billing');
+        const billingData = await billingResponse.json();
+        if (!billingResponse.ok) throw new Error(billingData.error || 'Unable to refresh billing status');
+        setBillingReport(billingData);
+        setBillingError('');
+      } catch (refreshError) {
+        setBillingError(`Payment was recorded, but billing status could not refresh: ${refreshError.message || 'try again shortly'}`);
+      }
     } catch (error) {
       setPrescriptionError(error.message || 'Unable to complete pharmacy handoff');
     } finally {
@@ -817,10 +834,43 @@ function App() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Unable to update billing catalogue item');
-      setCatalogItems((current) => current.map((entry) => entry.id === item.id ? data.item : entry));
-      setNotice(`${item.itemName} price updated`);
+      setCatalogItems((current) => current
+        .map((entry) => entry.id === item.id ? data.item : entry)
+        .sort((first, second) => first.category.localeCompare(second.category) || first.itemName.localeCompare(second.itemName)));
+      setNotice(`${data.item.itemName} updated`);
+      return true;
     } catch (error) {
       setCatalogError(error.message || 'Unable to update billing catalogue item');
+      return false;
+    } finally {
+      setCatalogPending(false);
+    }
+  }
+
+  async function saveCatalogEdit(event) {
+    event.preventDefault();
+    if (!editingCatalogItem) return;
+    const saved = await updateCatalogItem(editingCatalogItem, {
+      itemName: editingCatalogItem.itemName.trim(),
+      category: editingCatalogItem.category,
+      unitPrice: editingCatalogItem.unitPrice === '' ? null : editingCatalogItem.unitPrice,
+    });
+    if (saved) setEditingCatalogItem(null);
+  }
+
+  async function deleteCatalogItem(item) {
+    if (!window.confirm(`Permanently delete ${item.itemName}? Existing prescription and test price snapshots will remain.`)) return;
+    setCatalogPending(true);
+    setCatalogError('');
+    try {
+      const response = await fetch(`/api/billing/catalog/${encodeURIComponent(item.id)}`, { method: 'DELETE' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Unable to delete billing catalogue item');
+      setCatalogItems((current) => current.filter((entry) => entry.id !== item.id));
+      if (editingCatalogItem?.id === item.id) setEditingCatalogItem(null);
+      setNotice(`${item.itemName} deleted from the catalogue`);
+    } catch (error) {
+      setCatalogError(error.message || 'Unable to delete billing catalogue item');
     } finally {
       setCatalogPending(false);
     }
@@ -1222,7 +1272,7 @@ function App() {
       {showBillingCatalog && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowBillingCatalog(false); }}>
         <section className="registration-modal staff-modal billing-catalog-modal" role="dialog" aria-modal="true" aria-labelledby="catalog-heading">
           <div className="modal-heading"><div><p className="eyebrow">ADMINISTRATION</p><h2 id="catalog-heading">Medicine and test prices</h2></div><button className="icon-button" aria-label="Close price catalogue" onClick={() => setShowBillingCatalog(false)}>×</button></div>
-          <p className="symptom-help">Only administrators can change these prices. Each prescription and test saves a price snapshot for billing.</p>
+          <p className="symptom-help">Illustrative sample prices for this project demo only, not clinical or prescribing guidance. Each prescription and test keeps its original price snapshot.</p>
           {catalogError && <p className="form-error" role="alert">{catalogError}</p>}
           <form className="catalog-create-form" onSubmit={createCatalogItem}>
             <label className="field-label">Category<select value={catalogCategory} onChange={(event) => setCatalogCategory(event.target.value)}><option>Medicine</option><option>Laboratory</option></select></label>
@@ -1231,12 +1281,26 @@ function App() {
             <button className="primary-button" type="submit" disabled={catalogPending}>{catalogPending ? 'Adding…' : 'Add item'}</button>
           </form>
           <div className="catalog-list">
-            {catalogItems.map((item) => <div className="catalog-row" key={item.id}>
-              <span><strong>{item.itemName}</strong><small>{item.category} · {item.isActive ? 'Active' : 'Inactive'}</small></span>
-              <label className="catalog-price-field"><span>KES</span><input type="number" min="0" step="0.01" aria-label={`${item.itemName} price in KES`} value={item.unitPrice ?? ''} placeholder="Not priced" onChange={(event) => setCatalogItems((current) => current.map((entry) => entry.id === item.id ? { ...entry, unitPrice: event.target.value } : entry))} /></label>
-              <button className="secondary-button" disabled={catalogPending || item.unitPrice === ''} onClick={() => updateCatalogItem(item, { unitPrice: item.unitPrice === '' ? null : item.unitPrice })}>Save price</button>
-              <button className="text-button" disabled={catalogPending} onClick={() => updateCatalogItem(item, { isActive: !item.isActive })}>{item.isActive ? 'Deactivate' : 'Activate'}</button>
-            </div>)}
+            {catalogItems.map((item) => editingCatalogItem?.id === item.id
+              ? <form className="catalog-row-edit" key={item.id} onSubmit={saveCatalogEdit}>
+                <label className="field-label">Category<select value={editingCatalogItem.category} onChange={(event) => setEditingCatalogItem((current) => ({ ...current, category: event.target.value }))}><option>Medicine</option><option>Laboratory</option></select></label>
+                <label className="field-label">Item name<input value={editingCatalogItem.itemName} maxLength="160" required onChange={(event) => setEditingCatalogItem((current) => ({ ...current, itemName: event.target.value }))} /></label>
+                <label className="field-label">Price in KES<input type="number" min="0" step="0.01" value={editingCatalogItem.unitPrice} onChange={(event) => setEditingCatalogItem((current) => ({ ...current, unitPrice: event.target.value }))} /></label>
+                <button className="primary-button" type="submit" disabled={catalogPending}>{catalogPending ? 'Saving…' : 'Save changes'}</button>
+                <button className="text-button" type="button" disabled={catalogPending} onClick={() => setEditingCatalogItem(null)}>Cancel</button>
+              </form>
+              : <div className="catalog-row" key={item.id}>
+                <span><strong>{item.itemName}</strong><small>{item.category} · {item.isActive ? 'Active' : 'Inactive'}</small></span>
+                <strong className="catalog-row-price">{formatKES(item.unitPrice)}</strong>
+                <button className="secondary-button" disabled={catalogPending} onClick={() => setEditingCatalogItem({
+                  id: item.id,
+                  category: item.category,
+                  itemName: item.itemName,
+                  unitPrice: item.unitPrice === null ? '' : String(item.unitPrice),
+                })}>Edit</button>
+                <button className="text-button" disabled={catalogPending} onClick={() => updateCatalogItem(item, { isActive: !item.isActive })}>{item.isActive ? 'Deactivate' : 'Activate'}</button>
+                <button className="text-button" disabled={catalogPending} onClick={() => deleteCatalogItem(item)}>Delete</button>
+              </div>)}
             {catalogItems.length === 0 && <div className="empty-state"><strong>No prices added yet</strong><small>Add medicine and laboratory items above.</small></div>}
           </div>
           <div className="modal-actions"><button className="secondary-button" onClick={() => setShowBillingCatalog(false)}>Done</button></div>
@@ -1301,10 +1365,11 @@ function App() {
         <button className="text-button" onClick={dischargePatient}>Complete visit and discharge</button>
       </>
     );
-    if (selectedPatient.department === 'laboratory') return <><p className="action-label">LABORATORY</p><div className="order-box"><span>Requested test</span><strong>{selectedPatient.labOrder}</strong><small>For {selectedPatient.name} · Ordered by {selectedPatient.doctor}</small></div>{selectedPatient.symptoms?.length > 0 && <div className="complaint-box"><span>Reported symptoms</span><p>{selectedPatient.symptoms.join(', ')}{selectedPatient.symptomNotes ? ` — ${selectedPatient.symptomNotes}` : ''}</p></div>}<form className="inline-form" onSubmit={saveLabResult}><label className="field-label">Result / interpretation<textarea rows="3" value={labResult} onChange={(event) => setLabResult(event.target.value)} placeholder="Enter result and relevant notes" required /></label><button className="primary-button action-button" type="submit" disabled={labOrderPending}>{labOrderPending ? 'Saving…' : 'Save result'}</button></form>{labOrderError && <p className="form-error" role="alert">{labOrderError}</p>}</>;
+    if (selectedPatient.department === 'laboratory') return <><p className="action-label">LABORATORY</p><div className="order-box"><span>Requested test</span><strong>{selectedPatient.labOrder}</strong><small>For {selectedPatient.name} · Ordered by {selectedPatient.doctor}</small><small>Test price: {formatKES(selectedPatient.labOrderPrice)}</small></div>{selectedPatient.symptoms?.length > 0 && <div className="complaint-box"><span>Reported symptoms</span><p>{selectedPatient.symptoms.join(', ')}{selectedPatient.symptomNotes ? ` — ${selectedPatient.symptomNotes}` : ''}</p></div>}<form className="inline-form" onSubmit={saveLabResult}><label className="field-label">Result / interpretation<textarea rows="3" value={labResult} onChange={(event) => setLabResult(event.target.value)} placeholder="Enter result and relevant notes" required /></label><button className="primary-button action-button" type="submit" disabled={labOrderPending}>{labOrderPending ? 'Saving…' : 'Save result'}</button></form>{labOrderError && <p className="form-error" role="alert">{labOrderError}</p>}</>;
     if (selectedPatient.department === 'pharmacy') {
       const prescriptions = selectedPatient.prescriptions || [];
       const total = prescriptions.reduce((sum, prescription) => sum + Number(prescription.unitPrice || 0) * prescription.quantity, 0);
+      const hasUnpricedMedicine = prescriptions.some((prescription) => prescription.unitPrice === null || prescription.unitPrice === undefined);
       return <>
         <p className="action-label">PRESCRIBED MEDICINES</p>
         {prescriptions.map((prescription) => <div className="prescription-summary" key={prescription.id}>
@@ -1315,8 +1380,10 @@ function App() {
           <strong className="prescription-line-total">{formatKES(Number(prescription.unitPrice || 0) * prescription.quantity)}</strong>
         </div>)}
         <div className="billing-total"><span>Prescription total</span><strong>{formatKES(total)}</strong></div>
+        <p className="symptom-help">Record payment received here. This demo does not connect to a payment gateway.</p>
+        <label className="field-label">Payment received by<select value={pharmacyPaymentMethod} onChange={(event) => setPharmacyPaymentMethod(event.target.value)}><option>Cash</option><option>M-Pesa</option></select></label>
         {prescriptionError && <p className="form-error" role="alert">{prescriptionError}</p>}
-        <button className="primary-button action-button" onClick={dispenseMedication} disabled={prescriptionPending || prescriptions.length === 0}>{prescriptionPending ? 'Saving…' : 'Confirm dispensed'}</button>
+        <button className="primary-button action-button" onClick={dispenseMedication} disabled={prescriptionPending || prescriptions.length === 0 || hasUnpricedMedicine || total <= 0}>{prescriptionPending ? 'Saving…' : 'Record payment and dispense'}</button>
       </>;
     }
     if (['maternity', 'pediatric', 'male-ward', 'female-ward'].includes(selectedPatient.department)) return <><p className="action-label">INPATIENT CARE</p><div className="order-box"><span>Ward status</span><strong>{selectedPatient.status}</strong></div><button className="primary-button action-button" onClick={dischargePatient}>Discharge patient</button></>;

@@ -4,6 +4,7 @@
 **/.env
 **/.env.*
 !website/.env.example
+!platforms/mobile_app/.env.example
 
 # Dependencies, build output, and caches
 **/node_modules/
