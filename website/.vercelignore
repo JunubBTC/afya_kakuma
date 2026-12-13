@@ -1,3 +1,5 @@
+# ignore all vercels files links/urls
+
 .env*
 README.md
-google-apps-script.js
+code.gs
