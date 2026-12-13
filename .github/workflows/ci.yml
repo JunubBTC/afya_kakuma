@@ -1,0 +1,118 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  public-website:
+    name: Public website
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check website JavaScript syntax
+        run: |
+          node --check website/script.js
+          node --check website/api/demo.js
+          if [ -f website/code.gs ]; then
+            node --check < website/code.gs
+          elif [ -f website/google-apps-script.js ]; then
+            node --check website/google-apps-script.js
+          else
+            echo "Missing Google Apps Script source file"
+            exit 1
+          fi
+
+      - name: Check required website pages
+        run: |
+          test -s website/index.html
+          test -s website/privacy.html
+          test -s website/disclaimer.html
+          test -s website/cookies.html
+
+  web-application:
+    name: Web application
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: platforms/web_app
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/afya_kakuma_ci
+      NEXTAUTH_URL: http://localhost:3001
+      NEXTAUTH_SECRET: ci-only-not-a-production-secret
+      AUTH_SECRET: ci-only-not-a-production-secret
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: platforms/web_app/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Validate database schema
+        run: node packages/db/scripts/prisma.js validate --schema packages/db/prisma/schema.prisma
+
+      - name: Generate Prisma client
+        run: npm run db:generate
+
+      - name: Build web dashboard
+        run: npm run build --workspace=afya-kakuma-web
+
+      - name: Build authentication service
+        run: npm run build --workspace=afya-kakuma-auth
+
+  mobile-application:
+    name: Mobile application
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: platforms/mobile_app
+    env:
+      EXPO_PUBLIC_API_URL: https://ci.invalid
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: platforms/mobile_app/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check mobile app
+        run: npm run typecheck
+
+      - name: Bundle Android, iOS, and web apps
+        run: npx expo export --platform all --output-dir dist-ci
