@@ -39,9 +39,30 @@ if (preferredDate) {
 }
 
 if (demoForm && submitButton && formStatus) {
-  submitButton.disabled = false;
+  const openedFromFile = window.location.protocol === 'file:';
+
+  if (openedFromFile) {
+    const hostedLink = document.createElement('a');
+    hostedLink.href = 'https://kakumaafyawebsite.vercel.app/#demo';
+    hostedLink.target = '_blank';
+    hostedLink.rel = 'noopener noreferrer';
+    hostedLink.textContent = 'open the hosted demo request form';
+
+    formStatus.replaceChildren(
+      document.createTextNode('This local file cannot submit bookings. Please '),
+      hostedLink,
+      document.createTextNode(' or run vercel dev from the website folder. Your details have not been sent.'),
+    );
+    formStatus.classList.add('form-status-error');
+    formStatus.hidden = false;
+    submitButton.disabled = true;
+  } else {
+    submitButton.disabled = false;
+  }
+
   demoForm.addEventListener('submit', async (event) => {
     event.preventDefault();
+    if (openedFromFile) return;
     if (!demoForm.reportValidity()) return;
 
     const values = new FormData(demoForm);

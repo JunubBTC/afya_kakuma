@@ -5,7 +5,7 @@ This is a static website with a Vercel serverless API for demo requests. Set the
 ## Connect demo requests to Google Sheets
 
 1. Create a Google Sheet for demo requests.
-2. Open **Extensions → Apps Script** from that sheet and paste the contents of `google-apps-script.js`.
+2. Open **Extensions → Apps Script** from that sheet and paste the contents of `code.gs`.
 3. In Apps Script **Project Settings → Script properties**, add:
    - `DEMO_REQUESTS_SPREADSHEET_ID`: the spreadsheet ID from its URL.
    - `DEMO_FORM_SHARED_SECRET`: a randomly generated secret with at least 32 characters.
@@ -16,6 +16,8 @@ This is a static website with a Vercel serverless API for demo requests. Set the
 6. Redeploy the website after setting or changing environment variables.
 
 `GOOGLE_APPS_SCRIPT_URL` and `GOOGLE_APPS_SCRIPT_SECRET` must never be exposed in frontend code or given a `VITE_`/`NEXT_PUBLIC_` prefix. `website/.env.example` lists the variable names. For local Vercel development, create an ignored `website/.env.local` from that example and use `vercel dev`; a plain static file server cannot run `/api/demo`.
+
+Do not open `index.html` directly from File Explorer to test the booking form. A `file://` page has no server running for `/api/demo`, so the browser resolves it to a local file URL and blocks the request. Use the deployed HTTPS website at https://kakumaafyawebsite.vercel.app or run `vercel dev` from the `website` directory after configuring `.env.local`. When opened directly as a local file, the form explains this, links to the hosted form, and blocks the broken request.
 
 The form validates required fields in the browser and again in the serverless function. It displays the success message only after the Apps Script confirms a row was saved. Failed submissions show an error and keep the entered values so the visitor can retry. The Apps Script creates a `Demo Requests` sheet with headers if it does not exist and protects cells from spreadsheet-formula injection.
 
