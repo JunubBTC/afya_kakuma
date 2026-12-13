@@ -21,4 +21,16 @@ Do not open `index.html` directly from File Explorer to test the booking form. A
 
 The form validates required fields in the browser and again in the serverless function. It displays the success message only after the Apps Script confirms a row was saved. Failed submissions show an error and keep the entered values so the visitor can retry. The Apps Script creates a `Demo Requests` sheet with headers if it does not exist and protects cells from spreadsheet-formula injection.
 
+## Troubleshooting failed submissions
+
+An HTTP 502 means the Vercel function could not confirm a successful response from Apps Script. The Vercel runtime log now records a safe reason without logging submitted form data or secrets:
+
+- `Receiver is not configured`: set `DEMO_FORM_SHARED_SECRET` and `DEMO_REQUESTS_SPREADSHEET_ID` in Apps Script Script Properties.
+- `Unauthorized`: make `GOOGLE_APPS_SCRIPT_SECRET` in Vercel Production exactly match `DEMO_FORM_SHARED_SECRET` in Apps Script.
+- `Could not save request`: inspect Apps Script **Executions** for the spreadsheet error and verify the configured spreadsheet ID and account access.
+- `Unexpected Apps Script response`: verify that Vercel uses the Web app URL ending in `/exec`, and that its deployed version is accessible to anyone.
+- A fetch failure: check the Vercel runtime log's error name and code, then confirm the Apps Script deployment is reachable.
+
+After changing Apps Script code, publish a new version of its Web app deployment. After changing Vercel environment variables, redeploy the Production site. Never paste secrets into runtime logs, support messages, or source control.
+
 Product modules and AI capabilities are described as intended, planned or configuration-dependent where availability is not confirmed. Review the privacy policy and disclaimer before publishing.

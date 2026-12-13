@@ -146,7 +146,19 @@ module.exports = async function demoRequestHandler(request, response) {
     }
 
     if (!upstreamResponse.ok || result?.ok !== true) {
-      console.error('Demo request spreadsheet submission was rejected');
+      const knownReasons = new Set([
+        'Receiver is not configured',
+        'Invalid request body',
+        'Unauthorized',
+        'Required fields are missing',
+        'Could not save request',
+      ]);
+      const reason = knownReasons.has(result?.error) ? result.error : 'Unexpected Apps Script response';
+      console.error('Demo request spreadsheet submission was rejected', {
+        status: upstreamResponse.status,
+        contentType: upstreamResponse.headers.get('content-type') || 'unknown',
+        reason,
+      });
       return sendJson(response, 502, { error: 'We could not save your request right now. Please try again shortly.' });
     }
 
@@ -154,7 +166,10 @@ module.exports = async function demoRequestHandler(request, response) {
       message: 'Thank you. Your demo request has been submitted successfully. We will contact you soon.',
     });
   } catch (error) {
-    console.error('Demo request spreadsheet submission failed:', error?.name || 'unknown');
+    console.error('Demo request spreadsheet submission failed:', {
+      name: error?.name || 'unknown',
+      code: error?.cause?.code || error?.code || 'unknown',
+    });
     return sendJson(response, 502, { error: 'We could not save your request right now. Please try again shortly.' });
   }
 };

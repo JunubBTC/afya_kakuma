@@ -66,7 +66,10 @@ function doPost(event) {
 
     return jsonResponse({ ok: true });
   } catch (error) {
-    console.error('Demo request row could not be saved');
+    console.error('Demo request row could not be saved', {
+      name: error && error.name ? error.name : 'unknown',
+      message: String(error && error.message ? error.message : 'unknown').slice(0, 200),
+    });
     return jsonResponse({ ok: false, error: 'Could not save request' });
   }
 }

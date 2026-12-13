@@ -36,8 +36,8 @@ jobs:
           node --check website/api/demo.js
           if [ -f website/code.gs ]; then
             node --check < website/code.gs
-          elif [ -f website/google-apps-script.js ]; then
-            node --check website/google-apps-script.js
+          elif [ -f website/code.gs ]; then
+            node --check website/code.gs
           else
             echo "Missing Google Apps Script source file"
             exit 1
