@@ -19,7 +19,7 @@ This is a static website with a Vercel serverless API for demo requests. Set the
 
 Do not open `index.html` directly from File Explorer to test the booking form. A `file://` page has no server running for `/api/demo`, so the browser resolves it to a local file URL and blocks the request. Use the deployed HTTPS website at https://kakumaafyawebsite.vercel.app or run `vercel dev` from the `website` directory after configuring `.env.local`. When opened directly as a local file, the form explains this, links to the hosted form, and blocks the broken request.
 
-The form validates required fields in the browser and again in the serverless function. It displays the success message only after the Apps Script confirms a row was saved. Failed submissions show an error and keep the entered values so the visitor can retry. The Apps Script creates a `Demo Requests` sheet with headers if it does not exist and protects cells from spreadsheet-formula injection.
+The form validates required fields in the browser and again in the serverless function. It includes the requester's browser time zone with the preferred date and time. It displays the success message only after the Apps Script confirms a row was saved. Failed submissions show an error and keep the entered values so the visitor can retry. The Apps Script creates a `Demo Requests` sheet with headers if it does not exist, adds the time-zone and `Pending review` columns to an existing sheet, and protects cells from spreadsheet-formula injection. A request is not a confirmed appointment; the team should review it in the sheet and contact the requester to confirm a suitable time.
 
 ## Troubleshooting failed submissions
 

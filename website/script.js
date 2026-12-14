@@ -86,6 +86,7 @@ if (demoForm && submitButton && formStatus) {
           role: values.get('role'),
           date: values.get('date'),
           time: values.get('time'),
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
           consent: values.get('consent') === 'on',
         }),
       });

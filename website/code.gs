@@ -18,7 +18,7 @@ function doPost(event) {
     return jsonResponse({ ok: false, error: 'Unauthorized' });
   }
 
-  const requiredFields = ['name', 'email', 'country', 'phone', 'facility', 'role', 'preferredDate', 'preferredTime'];
+  const requiredFields = ['name', 'email', 'country', 'phone', 'facility', 'role', 'preferredDate', 'preferredTime', 'timeZone'];
   if (requiredFields.some((field) => typeof submission[field] !== 'string' || !submission[field].trim())
     || submission.consent !== true) {
     return jsonResponse({ ok: false, error: 'Required fields are missing' });
@@ -32,34 +32,49 @@ function doPost(event) {
       let sheet = spreadsheet.getSheetByName('Demo Requests');
       if (!sheet) sheet = spreadsheet.insertSheet('Demo Requests');
 
+      const headers = [
+        'Submitted at (UTC)',
+        'Full name',
+        'Work email',
+        'Country',
+        'Phone',
+        'Healthcare facility',
+        'Role',
+        'Preferred date',
+        'Preferred time',
+        'Contact consent',
+        'Preferred time zone',
+        'Request status',
+      ];
+      let existingHeaders;
       if (sheet.getLastRow() === 0) {
-        sheet.appendRow([
-          'Submitted at (UTC)',
-          'Full name',
-          'Work email',
-          'Country',
-          'Phone',
-          'Healthcare facility',
-          'Role',
-          'Preferred date',
-          'Preferred time',
-          'Contact consent',
-        ]);
+        sheet.appendRow(headers);
         sheet.setFrozenRows(1);
+        existingHeaders = headers;
+      } else {
+        existingHeaders = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+        const missingHeaders = headers.filter((header) => !existingHeaders.includes(header));
+        if (missingHeaders.length > 0) {
+          sheet.getRange(1, existingHeaders.length + 1, 1, missingHeaders.length).setValues([missingHeaders]);
+          existingHeaders.push(...missingHeaders);
+        }
       }
 
-      sheet.appendRow([
-        new Date(),
-        safeCell(submission.name),
-        safeCell(submission.email),
-        safeCell(submission.country),
-        safeCell(submission.phone),
-        safeCell(submission.facility),
-        safeCell(submission.role),
-        safeCell(submission.preferredDate),
-        safeCell(submission.preferredTime),
-        'Yes',
-      ]);
+      const valuesByHeader = {
+        'Submitted at (UTC)': new Date(),
+        'Full name': safeCell(submission.name),
+        'Work email': safeCell(submission.email),
+        'Country': safeCell(submission.country),
+        'Phone': safeCell(submission.phone),
+        'Healthcare facility': safeCell(submission.facility),
+        'Role': safeCell(submission.role),
+        'Preferred date': safeCell(submission.preferredDate),
+        'Preferred time': safeCell(submission.preferredTime),
+        'Contact consent': 'Yes',
+        'Preferred time zone': safeCell(submission.timeZone),
+        'Request status': 'Pending review',
+      };
+      sheet.appendRow(existingHeaders.map((header) => valuesByHeader[header] || ''));
     } finally {
       lock.releaseLock();
     }

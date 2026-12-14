@@ -29,6 +29,16 @@ function validTime(value) {
   return typeof value === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
 }
 
+function validTimeZone(value) {
+  if (typeof value !== 'string' || value.length > 64) return false;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function validateSubmission(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
 
@@ -41,6 +51,7 @@ function validateSubmission(body) {
     role: cleanText(body.role, 80),
     date: body.date,
     time: body.time,
+    timeZone: body.timeZone,
     consent: body.consent,
   };
   const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -54,6 +65,7 @@ function validateSubmission(body) {
     || !allowedRoles.has(submission.role)
     || !validDate(submission.date)
     || !validTime(submission.time)
+    || !validTimeZone(submission.timeZone)
     || submission.consent !== true) {
     return null;
   }
@@ -67,6 +79,7 @@ function validateSubmission(body) {
     role: submission.role,
     preferredDate: submission.date,
     preferredTime: submission.time,
+    timeZone: submission.timeZone,
     consent: true,
   };
 }
@@ -163,7 +176,7 @@ module.exports = async function demoRequestHandler(request, response) {
     }
 
     return sendJson(response, 201, {
-      message: 'Thank you. Your demo request has been submitted successfully. We will contact you soon.',
+      message: 'Thank you. Your demo request has been received. Our team will contact you to confirm a suitable time.',
     });
   } catch (error) {
     console.error('Demo request spreadsheet submission failed:', {
