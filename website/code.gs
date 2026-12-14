@@ -9,7 +9,7 @@ function doPost(event) {
 
   let submission;
   try {
-    submission = JSON.parse(event.postData.contents);
+    submission = JSON.parse(event && event.postData && event.postData.contents);
   } catch (error) {
     return jsonResponse({ ok: false, error: 'Invalid request body' });
   }
@@ -18,9 +18,7 @@ function doPost(event) {
     return jsonResponse({ ok: false, error: 'Unauthorized' });
   }
 
-  const requiredFields = ['name', 'email', 'country', 'phone', 'facility', 'role', 'preferredDate', 'preferredTime', 'timeZone'];
-  if (requiredFields.some((field) => typeof submission[field] !== 'string' || !submission[field].trim())
-    || submission.consent !== true) {
+  if (!isValidSubmission(submission)) {
     return jsonResponse({ ok: false, error: 'Required fields are missing' });
   }
 
@@ -86,6 +84,59 @@ function doPost(event) {
       message: String(error && error.message ? error.message : 'unknown').slice(0, 200),
     });
     return jsonResponse({ ok: false, error: 'Could not save request' });
+  }
+}
+
+function isValidSubmission(submission) {
+  const limits = {
+    name: 120,
+    email: 180,
+    country: 100,
+    phone: 32,
+    facility: 160,
+    role: 80,
+    preferredDate: 10,
+    preferredTime: 5,
+    timeZone: 64,
+  };
+  const allowedRoles = [
+    'Facility administrator',
+    'Healthcare professional',
+    'IT or digital health lead',
+    'Program or organization lead',
+    'Other',
+  ];
+
+  if (Object.keys(limits).some((field) => typeof submission[field] !== 'string'
+    || !submission[field].trim()
+    || submission[field].trim().length > limits[field])
+    || !allowedRoles.includes(submission.role.trim())
+    || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(submission.email.trim())
+    || !/^[+()\d\s.-]+$/.test(submission.phone.trim())
+    || submission.phone.replace(/\D/g, '').length < 7
+    || submission.phone.replace(/\D/g, '').length > 15
+    || !isValidDate(submission.preferredDate)
+    || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(submission.preferredTime)
+    || !isValidTimeZone(submission.timeZone)
+    || submission.consent !== true) {
+    return false;
+  }
+
+  return true;
+}
+
+function isValidDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + 'T00:00:00Z');
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function isValidTimeZone(value) {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: value });
+    return true;
+  } catch (error) {
+    return false;
   }
 }
 
