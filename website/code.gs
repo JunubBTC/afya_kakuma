@@ -1,9 +1,13 @@
 function doPost(event) {
   const properties = PropertiesService.getScriptProperties();
-  const expectedSecret = properties.getProperty('DEMO_FORM_SHARED_SECRET');
-  const spreadsheetId = properties.getProperty('DEMO_REQUESTS_SPREADSHEET_ID');
+  const expectedSecret = (properties.getProperty('DEMO_FORM_SHARED_SECRET') || '').trim();
+  const spreadsheetId = (properties.getProperty('DEMO_REQUESTS_SPREADSHEET_ID') || '').trim();
 
   if (!expectedSecret || !spreadsheetId) {
+    console.error('Demo receiver configuration is incomplete', {
+      hasSharedSecret: Boolean(expectedSecret),
+      hasSpreadsheetId: Boolean(spreadsheetId),
+    });
     return jsonResponse({ ok: false, error: 'Receiver is not configured' });
   }
 
