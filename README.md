@@ -4,6 +4,25 @@ Afya Kakuma is a multi-client health-facility workflow project. The repository c
 
 > **Use and safety:** This repository does not establish that the software is clinically validated, production-hardened, or compliant with any particular health-data regulation. Do not use it for real patient data until security, privacy, access controls, backups, recovery, and applicable legal requirements have been reviewed. Catalogue prices and payment workflows described in the app are demonstrations, not medical or financial advice.
 
+## 🌐 Live Deployments
+
+| Component | URL | Status |
+|-----------|-----|--------|
+| **Marketing Website** | [kakumaafyawebsite.vercel.app](https://kakumaafyawebsite.vercel.app) | ✅ Live |
+| **Web Application** | [afyakakumawebapp.onrender.com](https://afyakakumawebapp.onrender.com) | ✅ Configured |
+| **API Endpoint** | [afyakakumawebapp.onrender.com/api/v1](https://afyakakumawebapp.onrender.com/api/v1) | ✅ Configured |
+
+## 📚 Documentation
+
+Comprehensive deployment and development documentation is available:
+
+- **[🚀 Quick Start Guide](QUICK_START.md)** - Get started in minutes (mobile, web, or backend development)
+- **[📘 Deployment Guide](DEPLOYMENT.md)** - Complete deployment instructions for all platforms
+- **[📗 API Reference](API_ENDPOINTS.md)** - Full API endpoint documentation with examples
+- **[📙 Environment Variables Guide](ENV_VARIABLES_GUIDE.md)** - Detailed explanation of all environment variables
+- **[✅ Render Setup Checklist](RENDER_SETUP_CHECKLIST.md)** - Step-by-step deployment verification
+- **[📊 Hosting Summary](HOSTING_SUMMARY.md)** - Current deployment status and configuration overview
+
 ## Repository layout
 
 | Path | Purpose |
