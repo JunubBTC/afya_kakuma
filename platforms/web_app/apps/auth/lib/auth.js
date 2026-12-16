@@ -1,11 +1,8 @@
 import NextAuth from 'next-auth';
 import { CredentialsSignin } from 'next-auth';
 import Credentials from 'next-auth/providers/credentials';
-import dotenv from 'dotenv';
 import { compare } from 'bcryptjs';
 import { prisma } from 'afya-kakuma-db';
-
-dotenv.config({ path: new URL('../../../.env', import.meta.url) });
 
 const maxFailedLoginAttempts = 3;
 
