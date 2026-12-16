@@ -18,7 +18,7 @@
     "seed:catalog": "npm run seed:catalog --workspace=afya-kakuma-db",
     "setup": "npm install && npm run db:generate && npm run db:migrate && npm run seed"
   },
-  "devDependencies": {
+  "dependencies": {
     "turbo": "latest"
   },
   "engines": {
