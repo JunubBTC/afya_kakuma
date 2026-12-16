@@ -74,12 +74,55 @@ async function main() {
   }
   console.log(`Created ${icd11Codes.length} ICD-11 codes`);
 
-  // 2. Kenya Essential Medicines List (KEML) drugs
+  // 2. Kenya Essential Medicines List (KEML) drugs with prices
   const kemlDrugs = [
-    { name: "Amoxicillin", brandName: "Amoxil", category: "Antibiotic", form: "Capsule", dosageForm: "Capsule", strength: "250mg", kelemCode: "KEML-AMX-001", status: "IN_STOCK", quantity: 500, minimumStock: 50, maximumStock: 1000, reorderLevel: 100, location: "Pharmacy", cost: 2.5 },
+    // Antimalarials
     { name: "Artemether-Lumefantrine", brandName: "Coartem", category: "Antimalarial", form: "Tablet", dosageForm: "Tablet", strength: "20/120mg", kelemCode: "KEML-AL-001", status: "IN_STOCK", quantity: 500, minimumStock: 50, maximumStock: 1000, reorderLevel: 100, location: "Pharmacy", cost: 1.5 },
-    { name: "Paracetamol", brandName: "Panadol", category: "Analgesic/Antipyretic", form: "Tablet", dosageForm: "Tablet", strength: "500mg", kelemCode: "KEML-PAR-001", status: "IN_STOCK", quantity: 1000, minimumStock: 100, maximumStock: 2000, reorderLevel: 200, location: "Pharmacy", cost: 0.5 },
+    { name: "Quinine", brandName: "Quinine", category: "Antimalarial", form: "Injection", dosageForm: "Injection", strength: "300mg/ml", kelemCode: "KEML-QIN-001", status: "IN_STOCK", quantity: 200, minimumStock: 20, maximumStock: 500, reorderLevel: 50, location: "Pharmacy", cost: 15.0 },
+    { name: "Artesunate", brandName: "Artesunate", category: "Antimalarial", form: "Injection", dosageForm: "Injection", strength: "60mg", kelemCode: "KEML-ART-001", status: "IN_STOCK", quantity: 100, minimumStock: 20, maximumStock: 300, reorderLevel: 40, location: "Pharmacy", cost: 25.0 },
+    
+    // Antibiotics
+    { name: "Amoxicillin", brandName: "Amoxil", category: "Antibiotic", form: "Capsule", dosageForm: "Capsule", strength: "250mg", kelemCode: "KEML-AMX-001", status: "IN_STOCK", quantity: 500, minimumStock: 50, maximumStock: 1000, reorderLevel: 100, location: "Pharmacy", cost: 2.5 },
+    { name: "Amoxicillin", brandName: "Amoxil", category: "Antibiotic", form: "Capsule", dosageForm: "Capsule", strength: "500mg", kelemCode: "KEML-AMX-002", status: "IN_STOCK", quantity: 500, minimumStock: 50, maximumStock: 1000, reorderLevel: 100, location: "Pharmacy", cost: 4.0 },
+    { name: "Ciprofloxacin", brandName: "Cipro", category: "Antibiotic", form: "Tablet", dosageForm: "Tablet", strength: "500mg", kelemCode: "KEML-CIP-001", status: "IN_STOCK", quantity: 300, minimumStock: 30, maximumStock: 600, reorderLevel: 60, location: "Pharmacy", cost: 5.0 },
+    { name: "Metronidazole", brandName: "Flagyl", category: "Antibiotic", form: "Tablet", dosageForm: "Tablet", strength: "400mg", kelemCode: "KEML-MNZ-001", status: "IN_STOCK", quantity: 400, minimumStock: 40, maximumStock: 800, reorderLevel: 80, location: "Pharmacy", cost: 2.0 },
+    { name: "Ceftriaxone", brandName: "Rocephin", category: "Antibiotic", form: "Injection", dosageForm: "Injection", strength: "1g", kelemCode: "KEML-CRO-001", status: "IN_STOCK", quantity: 200, minimumStock: 20, maximumStock: 500, reorderLevel: 50, location: "Pharmacy", cost: 25.0 },
+    { name: "Doxycycline", brandName: "Vibramycin", category: "Antibiotic", form: "Tablet", dosageForm: "Tablet", strength: "100mg", kelemCode: "KEML-DOX-001", status: "IN_STOCK", quantity: 300, minimumStock: 30, maximumStock: 600, reorderLevel: 60, location: "Pharmacy", cost: 3.0 },
+    { name: "Cotrimoxazole", brandName: "Septrin", category: "Antibiotic", form: "Tablet", dosageForm: "Tablet", strength: "480mg", kelemCode: "KEML-COT-001", status: "IN_STOCK", quantity: 500, minimumStock: 50, maximumStock: 1000, reorderLevel: 100, location: "Pharmacy", cost: 1.5 },
+    
+    // Pain & Fever
+    { name: "Paracetamol", brandName: "Panadol", category: "Analgesic", form: "Tablet", dosageForm: "Tablet", strength: "500mg", kelemCode: "KEML-PAR-001", status: "IN_STOCK", quantity: 1000, minimumStock: 100, maximumStock: 2000, reorderLevel: 200, location: "Pharmacy", cost: 0.5 },
+    { name: "Ibuprofen", brandName: "Brufen", category: "Analgesic", form: "Tablet", dosageForm: "Tablet", strength: "400mg", kelemCode: "KEML-IBU-001", status: "IN_STOCK", quantity: 800, minimumStock: 80, maximumStock: 1600, reorderLevel: 160, location: "Pharmacy", cost: 1.0 },
+    { name: "Diclofenac", brandName: "Voltaren", category: "Analgesic", form: "Tablet", dosageForm: "Tablet", strength: "50mg", kelemCode: "KEML-DIC-001", status: "IN_STOCK", quantity: 500, minimumStock: 50, maximumStock: 1000, reorderLevel: 100, location: "Pharmacy", cost: 2.0 },
+    
+    // Rehydration & Supplements
     { name: "ORS", brandName: "ORS", category: "Rehydration", form: "Powder", dosageForm: "Powder", strength: "75mmol/L", kelemCode: "KEML-ORS-001", status: "IN_STOCK", quantity: 500, minimumStock: 50, maximumStock: 1000, reorderLevel: 100, location: "Pharmacy", cost: 0.3 },
+    { name: "Zinc Sulphate", brandName: "Zinc", category: "Supplement", form: "Tablet", dosageForm: "Tablet", strength: "20mg", kelemCode: "KEML-ZN-001", status: "IN_STOCK", quantity: 500, minimumStock: 50, maximumStock: 1000, reorderLevel: 100, location: "Pharmacy", cost: 0.5 },
+    { name: "Folic Acid", brandName: "Folicur", category: "Supplement", form: "Tablet", dosageForm: "Tablet", strength: "5mg", kelemCode: "KEML-FOL-001", status: "IN_STOCK", quantity: 500, minimumStock: 50, maximumStock: 1000, reorderLevel: 100, location: "Pharmacy", cost: 0.3 },
+    { name: "Iron Folic Acid", brandName: "IFA", category: "Supplement", form: "Tablet", dosageForm: "Tablet", strength: "60mg/400mcg", kelemCode: "KEML-IFA-001", status: "IN_STOCK", quantity: 500, minimumStock: 50, maximumStock: 1000, reorderLevel: 100, location: "Pharmacy", cost: 0.5 },
+    { name: "Vitamin A", brandName: "Vitamin A", category: "Vitamin", form: "Capsule", dosageForm: "Capsule", strength: "200000 IU", kelemCode: "KEML-VA-001", status: "IN_STOCK", quantity: 300, minimumStock: 30, maximumStock: 600, reorderLevel: 60, location: "Pharmacy", cost: 1.0 },
+    
+    // Antihypertensives
+    { name: "Nifedipine", brandName: "Adalat", category: "Antihypertensive", form: "Tablet", dosageForm: "Tablet", strength: "10mg", kelemCode: "KEML-NIF-001", status: "IN_STOCK", quantity: 300, minimumStock: 30, maximumStock: 600, reorderLevel: 60, location: "Pharmacy", cost: 2.0 },
+    { name: "Atenolol", brandName: "Tenormin", category: "Antihypertensive", form: "Tablet", dosageForm: "Tablet", strength: "50mg", kelemCode: "KEML-ATE-001", status: "IN_STOCK", quantity: 300, minimumStock: 30, maximumStock: 600, reorderLevel: 60, location: "Pharmacy", cost: 1.5 },
+    { name: "Enalapril", brandName: "Renitec", category: "Antihypertensive", form: "Tablet", dosageForm: "Tablet", strength: "5mg", kelemCode: "KEML-ENA-001", status: "IN_STOCK", quantity: 300, minimumStock: 30, maximumStock: 600, reorderLevel: 60, location: "Pharmacy", cost: 2.0 },
+    
+    // Antidiabetics
+    { name: "Metformin", brandName: "Glucophage", category: "Antidiabetic", form: "Tablet", dosageForm: "Tablet", strength: "500mg", kelemCode: "KEML-MET-001", status: "IN_STOCK", quantity: 500, minimumStock: 50, maximumStock: 1000, reorderLevel: 100, location: "Pharmacy", cost: 1.0 },
+    { name: "Glibenclamide", brandName: "Daonil", category: "Antidiabetic", form: "Tablet", dosageForm: "Tablet", strength: "5mg", kelemCode: "KEML-GLI-001", status: "IN_STOCK", quantity: 300, minimumStock: 30, maximumStock: 600, reorderLevel: 60, location: "Pharmacy", cost: 1.5 },
+    { name: "Insulin (NPH)", brandName: "Insulin", category: "Antidiabetic", form: "Injection", dosageForm: "Injection", strength: "100IU/ml", kelemCode: "KEML-INS-001", status: "IN_STOCK", quantity: 50, minimumStock: 10, maximumStock: 100, reorderLevel: 20, location: "Pharmacy Fridge", cost: 150.0 },
+    
+    // Deworming
+    { name: "Albendazole", brandName: "Zentel", category: "Antihelminthic", form: "Tablet", dosageForm: "Tablet", strength: "400mg", kelemCode: "KEML-ALB-001", status: "IN_STOCK", quantity: 500, minimumStock: 50, maximumStock: 1000, reorderLevel: 100, location: "Pharmacy", cost: 0.5 },
+    { name: "Mebendazole", brandName: "Vermox", category: "Antihelminthic", form: "Tablet", dosageForm: "Tablet", strength: "500mg", kelemCode: "KEML-MEB-001", status: "IN_STOCK", quantity: 500, minimumStock: 50, maximumStock: 1000, reorderLevel: 100, location: "Pharmacy", cost: 0.5 },
+    
+    // Respiratory
+    { name: "Salbutamol", brandName: "Ventolin", category: "Bronchodilator", form: "Inhaler", dosageForm: "Inhaler", strength: "100mcg", kelemCode: "KEML-SAL-001", status: "IN_STOCK", quantity: 100, minimumStock: 10, maximumStock: 200, reorderLevel: 20, location: "Pharmacy", cost: 50.0 },
+    { name: "Prednisolone", brandName: "Prednisolone", category: "Corticosteroid", form: "Tablet", dosageForm: "Tablet", strength: "5mg", kelemCode: "KEML-PRE-001", status: "IN_STOCK", quantity: 300, minimumStock: 30, maximumStock: 600, reorderLevel: 60, location: "Pharmacy", cost: 1.0 },
+    
+    // Antifungal
+    { name: "Clotrimazole", brandName: "Canesten", category: "Antifungal", form: "Cream", dosageForm: "Topical", strength: "1%", kelemCode: "KEML-CLO-001", status: "IN_STOCK", quantity: 200, minimumStock: 20, maximumStock: 400, reorderLevel: 40, location: "Pharmacy", cost: 5.0 },
+    { name: "Nystatin", brandName: "Mycostatin", category: "Antifungal", form: "Cream", dosageForm: "Topical", strength: "100000U/g", kelemCode: "KEML-NYS-001", status: "IN_STOCK", quantity: 200, minimumStock: 20, maximumStock: 400, reorderLevel: 40, location: "Pharmacy", cost: 5.0 },
   ];
 
   for (const drugData of kemlDrugs) {
@@ -89,7 +132,49 @@ async function main() {
   }
   console.log(`Created ${kemlDrugs.length} KEML drugs`);
 
-  // 3. System settings
+  // 3. Billing Catalog - Lab Tests
+  const labTests = [
+    { category: "Laboratory", itemName: "Malaria Test (RDT)", unitPrice: 100, isActive: true },
+    { category: "Laboratory", itemName: "Malaria Blood Smear", unitPrice: 150, isActive: true },
+    { category: "Laboratory", itemName: "Typhoid Test (Widal)", unitPrice: 200, isActive: true },
+    { category: "Laboratory", itemName: "CBC (Complete Blood Count)", unitPrice: 300, isActive: true },
+    { category: "Laboratory", itemName: "Urinalysis", unitPrice: 150, isActive: true },
+    { category: "Laboratory", itemName: "Stool Test", unitPrice: 150, isActive: true },
+    { category: "Laboratory", itemName: "Blood Sugar (Random)", unitPrice: 100, isActive: true },
+    { category: "Laboratory", itemName: "Blood Sugar (Fasting)", unitPrice: 150, isActive: true },
+    { category: "Laboratory", itemName: "HIV Rapid Test", unitPrice: 0, isActive: true },
+    { category: "Laboratory", itemName: "Pregnancy Test", unitPrice: 100, isActive: true },
+    { category: "Laboratory", itemName: "Hepatitis B Test", unitPrice: 300, isActive: true },
+    { category: "Laboratory", itemName: "PT/INR", unitPrice: 400, isActive: true },
+    { category: "Laboratory", itemName: "Blood Group & Rh", unitPrice: 200, isActive: true },
+    { category: "Laboratory", itemName: "Hemoglobin", unitPrice: 100, isActive: true },
+    { category: "Laboratory", itemName: "Sputum for AFB", unitPrice: 0, isActive: true },
+    { category: "Laboratory", itemName: "Syphilis Test (RPR)", unitPrice: 200, isActive: true },
+  ];
+
+  for (const test of labTests) {
+    await prisma.billingCatalogItem.create({
+      data: test,
+    });
+  }
+  console.log(`Created ${labTests.length} lab test billing items`);
+
+  // 4. Billing Catalog - Pharmacy Items
+  const pharmacyBilling = [
+    { category: "Pharmacy", itemName: "Consultation Fee", unitPrice: 200, isActive: true },
+    { category: "Pharmacy", itemName: "Dispensing Fee", unitPrice: 50, isActive: true },
+    { category: "Pharmacy", itemName: "Injection Fee", unitPrice: 100, isActive: true },
+    { category: "Pharmacy", itemName: "Dressing/Wound Care", unitPrice: 150, isActive: true },
+  ];
+
+  for (const item of pharmacyBilling) {
+    await prisma.billingCatalogItem.create({
+      data: item,
+    });
+  }
+  console.log(`Created ${pharmacyBilling.length} pharmacy billing items`);
+
+  // 5. System settings
   const settings = [
     { key: "token_fee_amount", value: "50", type: "number" }, // Token fee in KES
     { key: "token_status_default", value: "Waived", type: "string" },
@@ -111,7 +196,7 @@ async function main() {
   }
   console.log(`Created ${settings.length} system settings`);
 
-  // 4. User roles (basic setup - passwords will be set separately)
+  // 6. User roles (basic setup - passwords will be set separately)
   // Note: Roles are enforced by the UserRole enum, we just create admin user
   console.log("User roles are enforced by the UserRole enum in the schema");
 
