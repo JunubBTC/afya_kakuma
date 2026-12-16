@@ -20,6 +20,17 @@ const prisma = new PrismaClient();
 async function main() {
   console.log("Starting seed data population...");
 
+  // Check if data already exists
+  const existingICD = await prisma.iCD11Code.count();
+  const existingDrugs = await prisma.drug.count();
+  const existingTests = await prisma.billingCatalogItem.count();
+
+  if (existingICD > 0 || existingDrugs > 0 || existingTests > 0) {
+    console.log("Data already exists. Skipping seed to preserve existing data.");
+    console.log(`Found: ${existingICD} ICD codes, ${existingDrugs} drugs, ${existingTests} billing items`);
+    return;
+  }
+
   // 1. ICD-11 Codes - Core notifiable diseases for IDSR
   const icd11Codes = [
     // Infectious diseases

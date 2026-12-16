@@ -9,6 +9,7 @@
   "scripts": {
     "generate": "node scripts/prisma.js generate --schema prisma/schema.prisma",
     "migrate": "node scripts/prisma.js migrate dev --schema prisma/schema.prisma",
+    "migrate:deploy": "node scripts/prisma.js migrate deploy --schema prisma/schema.prisma",
     "db:push": "node scripts/prisma.js db push --schema prisma/schema.prisma",
     "seed": "node seed.js",
     "seed:catalog": "node seed-demo-catalog.js"

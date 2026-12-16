@@ -14,6 +14,7 @@
     "test": "turbo run test",
     "db:generate": "npm run generate --workspace=afya-kakuma-db",
     "db:migrate": "npm run migrate --workspace=afya-kakuma-db",
+    "db:migrate:deploy": "npm run migrate:deploy --workspace=afya-kakuma-db",
     "seed": "npm run seed --workspace=afya-kakuma-db",
     "seed:catalog": "npm run seed:catalog --workspace=afya-kakuma-db",
     "setup": "npm install && npm run db:generate && npm run db:migrate && npm run seed"
