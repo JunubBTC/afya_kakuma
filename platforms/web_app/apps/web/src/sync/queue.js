@@ -90,7 +90,7 @@ export class MutationQueue {
 
     for (const mutation of mutations) {
       try {
-        const response = await fetch(`${process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000'}${mutation.path}`, {
+        const response = await fetch(mutation.path, {
           method: mutation.method,
           headers: {
             'Content-Type': 'application/json',
