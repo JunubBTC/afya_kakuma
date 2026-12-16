@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: afya-kakuma-auth-api
+    runtime: node
+    rootDir: platforms/web_app
+    buildCommand: npm ci && npm run db:generate && npm run build --workspace=afya-kakuma-auth
+    startCommand: npm run start --workspace=afya-kakuma-auth
+    healthCheckPath: /api/auth/session
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: AUTH_SECRET
+        generateValue: true
+      - key: AUTH_TRUST_HOST
+        value: "true"
+      - key: AUTH_URL
+        value: https://afyakakumawebapp.onrender.com/api/auth
