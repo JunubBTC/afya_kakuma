@@ -131,15 +131,29 @@ function App() {
   const user = session?.user;
   const isAdmin = user?.role === 'Admin';
   const isDoctor = user?.role === 'Clinician';
+  const isLabTech = user?.role === 'LabTechnician';
+  const isPharmacist = user?.role === 'Pharmacist';
   const canViewBilling = ['Admin', 'Pharmacist', 'LabTechnician', 'HMISClerk', 'CampHealthCoordinator'].includes(user?.role);
   const userDepartment = user?.role === 'CampHealthCoordinator'
     ? 'all'
     : user?.role === 'TriageNurse'
       ? 'registration'
       : isDoctor
-        ? 'doctor-outpatients' // Default to outpatients for doctors
-        : user?.department || 'consultation';
-  const currentDepartment = isAdmin ? departmentFilter : (isDoctor && departmentFilter.startsWith('doctor-') ? departmentFilter : userDepartment);
+        ? 'doctor-outpatients'
+        : isLabTech
+          ? 'lab-pending'
+          : isPharmacist
+            ? 'pharmacy-pending'
+            : user?.department || 'consultation';
+  const currentDepartment = isAdmin 
+    ? 'admin-dashboard' 
+    : (isDoctor && departmentFilter.startsWith('doctor-')) 
+      ? departmentFilter 
+      : (isLabTech && departmentFilter.startsWith('lab-'))
+        ? departmentFilter
+        : (isPharmacist && departmentFilter.startsWith('pharmacy-'))
+          ? departmentFilter
+          : userDepartment;
 
   useEffect(() => {
     localStorage.setItem(storageKey, JSON.stringify(patients));
@@ -150,7 +164,7 @@ function App() {
   }, [user?.id, isAdmin, userDepartment]);
 
   useEffect(() => {
-    if (!user || !['Admin', 'CHW', 'TriageNurse'].includes(user.role)) return undefined;
+    if (!user || !['CHW', 'TriageNurse'].includes(user.role)) return undefined;
     let active = true;
     setCliniciansLoading(true);
     setCliniciansError('');
@@ -178,7 +192,7 @@ function App() {
   }, [user?.id, user?.role]);
 
   useEffect(() => {
-    if (!user || !['Admin', 'CHW', 'TriageNurse', 'Clinician'].includes(user.role)) return undefined;
+    if (!user || !['CHW', 'TriageNurse', 'Clinician'].includes(user.role)) return undefined;
     let active = true;
 
     async function loadConsultations() {
@@ -191,7 +205,6 @@ function App() {
           const assignedAt = new Date(appointment.scheduledAt).toISOString();
           const doctor = appointment.clinician.name || appointment.clinician.department || 'Clinician';
           const latestLabOrder = appointment.encounter?.labOrders?.[0];
-          const sentToPharmacy = isAdmin && appointment.status === 'PharmacyRequested';
           const status = appointment.status === 'LabCompleted'
             ? 'Lab results ready for review'
             : appointment.status === 'LabRequested'
@@ -210,7 +223,7 @@ function App() {
             sex: appointment.patient.sex,
             complaint: appointment.presentingConcern,
             acuity: appointment.priority,
-            department: sentToPharmacy ? 'pharmacy' : 'consultation',
+            department: 'consultation',
             status,
             doctor,
             clinicianId: appointment.clinician.id,
@@ -221,9 +234,7 @@ function App() {
             labOrderId: latestLabOrder?.id || '',
             labOrderPrice: latestLabOrder?.unitPrice ?? null,
             labResult: latestLabOrder?.resultValue === 'Pending' ? '' : latestLabOrder?.resultValue || '',
-            prescriptions: sentToPharmacy
-              ? (appointment.encounter?.prescriptions || []).filter((prescription) => !prescription.dispensed)
-              : [],
+            prescriptions: [],
             createdAt: assignedAt,
             history: [{ label: `Assigned to ${doctor} for consultation`, time: assignedAt }],
           };
@@ -258,7 +269,7 @@ function App() {
   }, [user?.id, user?.role]);
 
   useEffect(() => {
-    if (!user || !['Admin', 'Clinician', 'Pharmacist', 'LabTechnician'].includes(user.role)) return undefined;
+    if (!user || !['Clinician', 'Pharmacist', 'LabTechnician'].includes(user.role)) return undefined;
     let active = true;
 
     async function loadBillingCatalog() {
@@ -280,7 +291,7 @@ function App() {
   }, [user?.id, user?.role]);
 
   useEffect(() => {
-    if (!user || !['Admin', 'LabTechnician'].includes(user.role)) return undefined;
+    if (!user || user.role !== 'LabTechnician') return undefined;
     let active = true;
 
     async function loadLabOrders() {
@@ -395,7 +406,7 @@ function App() {
   }, [user?.id, user?.role]);
 
   useEffect(() => {
-    if (!user || !['Admin', 'Pharmacist', 'LabTechnician', 'HMISClerk', 'CampHealthCoordinator'].includes(user.role)) return undefined;
+    if (!user || !['Pharmacist', 'LabTechnician', 'HMISClerk', 'CampHealthCoordinator'].includes(user.role)) return undefined;
     let active = true;
 
     async function loadBillingReport() {
@@ -428,34 +439,32 @@ function App() {
 
   const visiblePatients = useMemo(() => {
     const active = patients.filter((patient) => patient.department !== 'discharged');
-    if (isAdmin && departmentFilter === 'all') return active;
+    
+    // Admin cannot see patient data - only system management
+    if (isAdmin) return [];
     
     // Handle doctor-specific sections
     if (isDoctor) {
       const doctorId = user.id;
       switch (departmentFilter) {
         case 'doctor-outpatients':
-          // Show OPD patients assigned to this doctor
           return active.filter((patient) => 
             patient.department === 'consultation' && 
             patient.clinicianId === doctorId &&
-            !patient.labOrder && // Not waiting for lab
-            patient.prescriptions?.length === 0 // Not sent to pharmacy
+            !patient.labOrder &&
+            patient.prescriptions?.length === 0
           );
         case 'doctor-inpatients':
-          // Show inpatient ward patients assigned to this doctor
           return active.filter((patient) => 
             ['maternity', 'pediatric', 'male-ward', 'female-ward'].includes(patient.department) &&
             patient.clinicianId === doctorId
           );
         case 'doctor-lab-results':
-          // Show patients with lab results ready for this doctor
           return active.filter((patient) => 
             patient.clinicianId === doctorId &&
             (patient.status?.includes('Lab results ready') || patient.status?.includes('LabCompleted'))
           );
         case 'doctor-pharmacy':
-          // Show patients sent to pharmacy by this doctor
           return active.filter((patient) => 
             patient.department === 'pharmacy' &&
             patient.clinicianId === doctorId
@@ -465,10 +474,51 @@ function App() {
       }
     }
     
-    const scope = isAdmin ? departmentFilter : userDepartment;
+    // Handle lab technician sections
+    if (isLabTech) {
+      switch (departmentFilter) {
+        case 'lab-pending':
+          return active.filter((patient) => 
+            patient.department === 'laboratory' &&
+            patient.status === 'Pending'
+          );
+        case 'lab-in-progress':
+          return active.filter((patient) => 
+            patient.department === 'laboratory' &&
+            patient.status === 'InProgress'
+          );
+        case 'lab-completed':
+          return active.filter((patient) => 
+            patient.department === 'laboratory' &&
+            (patient.status === 'Completed' || patient.labResult)
+          );
+        default:
+          return active.filter((patient) => patient.department === 'laboratory');
+      }
+    }
+    
+    // Handle pharmacist sections
+    if (isPharmacist) {
+      switch (departmentFilter) {
+        case 'pharmacy-pending':
+          return active.filter((patient) => 
+            patient.department === 'pharmacy' &&
+            patient.prescriptions?.some(p => !p.dispensed)
+          );
+        case 'pharmacy-dispensed':
+          return active.filter((patient) => 
+            patient.department === 'pharmacy' &&
+            patient.prescriptions?.every(p => p.dispensed)
+          );
+        default:
+          return active.filter((patient) => patient.department === 'pharmacy');
+      }
+    }
+    
+    const scope = userDepartment;
     if (scope === 'all') return active;
     return active.filter((patient) => patient.department === scope);
-  }, [patients, departmentFilter, isAdmin, isDoctor, user?.id, userDepartment]);
+  }, [patients, departmentFilter, isAdmin, isDoctor, isLabTech, isPharmacist, user?.id, userDepartment]);
   const selectedPatient = visiblePatients.find((patient) => patient.id === selectedId) || null;
   const suggestedLabTests = [...new Set(selectedSymptoms.flatMap((symptom) => symptomTestSuggestions[symptom] || []))];
   const pricedMedicineItems = catalogItems.filter((item) => item.category === 'Medicine' && item.isActive && item.unitPrice !== null);
@@ -487,22 +537,46 @@ function App() {
       
       patients.forEach((patient) => {
         if (patient.clinicianId === doctorId) {
-          // Count for doctor-outpatients
           if (patient.department === 'consultation' && !patient.labOrder && patient.prescriptions?.length === 0) {
             result['doctor-outpatients'] += 1;
           }
-          // Count for doctor-inpatients
           if (['maternity', 'pediatric', 'male-ward', 'female-ward'].includes(patient.department)) {
             result['doctor-inpatients'] += 1;
           }
-          // Count for doctor-lab-results
           if (patient.status?.includes('Lab results ready') || patient.status?.includes('LabCompleted')) {
             result['doctor-lab-results'] += 1;
           }
-          // Count for doctor-pharmacy
           if (patient.department === 'pharmacy') {
             result['doctor-pharmacy'] += 1;
           }
+        }
+      });
+    }
+    
+    // Add lab technician section counts
+    if (isLabTech) {
+      result['lab-pending'] = 0;
+      result['lab-in-progress'] = 0;
+      result['lab-completed'] = 0;
+      
+      patients.forEach((patient) => {
+        if (patient.department === 'laboratory') {
+          if (patient.status === 'Pending') result['lab-pending'] += 1;
+          if (patient.status === 'InProgress') result['lab-in-progress'] += 1;
+          if (patient.status === 'Completed' || patient.labResult) result['lab-completed'] += 1;
+        }
+      });
+    }
+    
+    // Add pharmacist section counts
+    if (isPharmacist) {
+      result['pharmacy-pending'] = 0;
+      result['pharmacy-dispensed'] = 0;
+      
+      patients.forEach((patient) => {
+        if (patient.department === 'pharmacy') {
+          if (patient.prescriptions?.some(p => !p.dispensed)) result['pharmacy-pending'] += 1;
+          if (patient.prescriptions?.every(p => p.dispensed)) result['pharmacy-dispensed'] += 1;
         }
       });
     }
@@ -511,7 +585,7 @@ function App() {
       if (result[patient.department] !== undefined) result[patient.department] += 1;
     });
     return result;
-  }, [patients, isDoctor, user?.id]);
+  }, [patients, isDoctor, isLabTech, isPharmacist, user?.id]);
   const currentDate = new Date();
   const currentMonthAppointments = patients.filter((patient) => {
     if (!patient.appointmentId) return false;
@@ -1073,6 +1147,8 @@ function App() {
   }
 
   const isDoctor = user?.role === 'Clinician';
+  const isLabTech = user?.role === 'LabTechnician';
+  const isPharmacist = user?.role === 'Pharmacist';
   
   // Doctor-specific navigation sections
   const doctorSections = [
@@ -1082,21 +1158,57 @@ function App() {
     { id: 'doctor-pharmacy', label: 'Pharmacy', icon: '💊', group: 'Clinical Queue' },
   ];
 
+  // Lab technician sections
+  const labSections = [
+    { id: 'lab-pending', label: 'Pending Tests', icon: '⏳', group: 'Laboratory Queue' },
+    { id: 'lab-in-progress', label: 'In Progress', icon: '🔬', group: 'Laboratory Queue' },
+    { id: 'lab-completed', label: 'Completed', icon: '✓', group: 'Laboratory Queue' },
+  ];
+
+  // Pharmacist sections
+  const pharmacySections = [
+    { id: 'pharmacy-pending', label: 'Pending Prescriptions', icon: '📋', group: 'Pharmacy Queue' },
+    { id: 'pharmacy-dispensed', label: 'Dispensed', icon: '✓', group: 'Pharmacy Queue' },
+  ];
+
+  // Admin sections
+  const adminSections = [
+    { id: 'admin-users', label: 'User Management', icon: '♙', group: 'Administration' },
+    { id: 'admin-catalog', label: 'Prices & Catalog', icon: 'K', group: 'Administration' },
+    { id: 'admin-billing', label: 'Billing Report', icon: '▤', group: 'Administration' },
+  ];
+
   // Helper function to get department name
   function departmentName(deptId) {
     if (isDoctor) {
       const doctorSection = doctorSections.find(s => s.id === deptId);
       if (doctorSection) return doctorSection.label;
     }
+    if (isLabTech) {
+      const labSection = labSections.find(s => s.id === deptId);
+      if (labSection) return labSection.label;
+    }
+    if (isPharmacist) {
+      const pharmacySection = pharmacySections.find(s => s.id === deptId);
+      if (pharmacySection) return pharmacySection.label;
+    }
+    if (isAdmin) {
+      const adminSection = adminSections.find(s => s.id === deptId);
+      if (adminSection) return adminSection.label;
+    }
     const dept = departments.find(d => d.id === deptId);
     return dept ? dept.label : deptId;
   }
 
   const navDepartments = isAdmin
-    ? departments.filter(({ id }) => id !== 'all')
+    ? adminSections
     : isDoctor
       ? doctorSections
-      : departments.filter(({ id }) => id === userDepartment);
+      : isLabTech
+        ? labSections
+        : isPharmacist
+          ? pharmacySections
+          : departments.filter(({ id }) => id === userDepartment);
   const groupedDepartments = [...new Set(navDepartments.map(({ group }) => group))];
 
   if (authStatus === 'loading') return <LoginScreen loading />;
@@ -1105,34 +1217,49 @@ function App() {
   return (
     <div className="hospital-app">
       <aside className="sidebar">
-        <a className="brand" href="#workspace" aria-label="Afya Kakuma home" onClick={() => setDepartmentFilter('all')}>
+        <a class="brand" href="#workspace" aria-label="Afya Kakuma home">
           <span className="brand-mark">A</span>
           <span><strong>Afya Kakuma</strong><small>Care operations</small></span>
         </a>
-        {isAdmin && <button className={`nav-item ${currentDepartment === 'all' ? 'active' : ''}`} onClick={() => setDepartmentFilter('all')}>
-          <span className="nav-symbol">▦</span><span>Admin dashboard</span><span className="nav-count">{activePatientCount}</span>
+        {isAdmin && <button className={`nav-item ${currentDepartment === 'admin-dashboard' ? 'active' : ''}`} onClick={() => setDepartmentFilter('admin-dashboard')}>
+          <span className="nav-symbol">▦</span><span>Admin Dashboard</span>
         </button>}
-        {isAdmin && <div className="sidebar-admin-actions" aria-label="Administration">
-          <p className="nav-heading">Administration</p>
-          <button className="nav-item" onClick={openStaffAccounts}><span className="nav-symbol">♙</span><span>User management</span></button>
-          <button className="nav-item" onClick={openBillingCatalog}><span className="nav-symbol">K</span><span>Prices</span></button>
-          <button className="nav-item" onClick={() => document.getElementById('billing-report')?.scrollIntoView({ behavior: 'smooth' })}><span className="nav-symbol">▤</span><span>Billing report</span></button>
-          <button className="nav-item" onClick={() => signOut({ redirect: false })}><span className="nav-symbol">↪</span><span>Sign out</span></button>
-        </div>}
-        {!isAdmin && <div className="nav-scroll">
+        <div className="nav-scroll">
           {groupedDepartments.map((group) => (
             <section className="nav-group" key={group}>
               <p className="nav-heading">{group}</p>
               {navDepartments.filter((department) => department.group === group).map((department) => (
-                <button className={`nav-item ${currentDepartment === department.id ? 'active' : ''}`} key={department.id} onClick={() => setDepartmentFilter(department.id)}>
-                  {isDoctor ? <span className="nav-symbol">{department.icon}</span> : <span className="nav-dot" />}
+                <button 
+                  className={`nav-item ${currentDepartment === department.id ? 'active' : ''}`} 
+                  key={department.id} 
+                  onClick={() => {
+                    if (isAdmin) {
+                      if (department.id === 'admin-users') openStaffAccounts();
+                      else if (department.id === 'admin-catalog') openBillingCatalog();
+                      else if (department.id === 'admin-billing') document.getElementById('billing-report')?.scrollIntoView({ behavior: 'smooth' });
+                    } else {
+                      setDepartmentFilter(department.id);
+                    }
+                  }}
+                >
+                  {(isDoctor || isLabTech || isPharmacist || isAdmin) ? (
+                    <span className="nav-symbol">{department.icon}</span>
+                  ) : (
+                    <span className="nav-dot" />
+                  )}
                   <span>{department.label}</span>
-                  {counts[department.id] > 0 && <span className="nav-count">{counts[department.id]}</span>}
+                  {!isAdmin && counts[department.id] > 0 && <span className="nav-count">{counts[department.id]}</span>}
                 </button>
               ))}
             </section>
           ))}
-        </div>}
+        </div>
+        {!isAdmin && <button className="nav-item" onClick={() => signOut({ redirect: false })}>
+          <span className="nav-symbol">↪</span><span>Sign out</span>
+        </button>}
+        {isAdmin && <button className="nav-item" onClick={() => signOut({ redirect: false })}>
+          <span className="nav-symbol">↪</span><span>Sign out</span>
+        </button>}
         <div className="sidebar-footer"><span className="online-dot" /> Local workspace <span className="offline-tag">Offline ready</span></div>
       </aside>
 
