@@ -23,6 +23,55 @@ if (menuToggle && primaryNav) {
   });
 }
 
+// Handle smooth scrolling for section links
+document.addEventListener('click', (event) => {
+  const link = event.target.closest('a[href^="/"]');
+  if (!link) return;
+  
+  const href = link.getAttribute('href');
+  // Skip external links and actual different pages
+  if (href.includes('.html') || link.hostname !== window.location.hostname) return;
+  
+  // Extract section name from path like /about, /demo, etc.
+  const sectionName = href.replace('/', '') || 'home';
+  const targetSection = document.getElementById(sectionName);
+  
+  if (targetSection) {
+    event.preventDefault();
+    // Update URL without reload
+    history.pushState(null, '', href);
+    // Scroll to section
+    targetSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    closeMenu();
+  }
+});
+
+// Handle browser back/forward buttons
+window.addEventListener('popstate', () => {
+  const path = window.location.pathname;
+  const sectionName = path.replace('/', '') || 'home';
+  const targetSection = document.getElementById(sectionName);
+  
+  if (targetSection) {
+    targetSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+});
+
+// Scroll to section on page load if URL has a path
+window.addEventListener('DOMContentLoaded', () => {
+  const path = window.location.pathname;
+  if (path && path !== '/') {
+    const sectionName = path.replace('/', '');
+    const targetSection = document.getElementById(sectionName);
+    
+    if (targetSection) {
+      setTimeout(() => {
+        targetSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 100);
+    }
+  }
+});
+
 const demoForm = document.querySelector('#demo-form');
 const formStatus = document.querySelector('#form-status');
 const preferredDate = demoForm?.elements.namedItem('date');

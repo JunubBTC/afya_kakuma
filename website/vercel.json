@@ -2,6 +2,50 @@
   "version": 2,
   "rewrites": [
     {
+      "source": "/about",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/solutions",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/modules",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/implementation",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/faq",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/demo",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/capabilities",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/partners",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/ai",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/journey",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/impact",
+      "destination": "/index.html"
+    },
+    {
       "source": "/api/demo",
       "destination": "/api/demo.js"
     }
