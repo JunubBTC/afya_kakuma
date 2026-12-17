@@ -56,13 +56,37 @@ if (demoForm && submitButton && formStatus) {
     formStatus.classList.add('form-status-error');
     formStatus.hidden = false;
     submitButton.disabled = true;
-  } else {
-    submitButton.disabled = false;
+  }
+
+  // Add custom validation messages
+  const phoneInput = demoForm.elements.namedItem('phone');
+  const emailInput = demoForm.elements.namedItem('email');
+  
+  if (phoneInput) {
+    phoneInput.addEventListener('input', () => {
+      const digits = phoneInput.value.replace(/\D/g, '');
+      if (phoneInput.value && (digits.length < 7 || digits.length > 15)) {
+        phoneInput.setCustomValidity('Phone number must contain between 7 and 15 digits');
+      } else {
+        phoneInput.setCustomValidity('');
+      }
+    });
   }
 
   demoForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (openedFromFile) return;
+    
+    // Validate phone number
+    if (phoneInput) {
+      const digits = phoneInput.value.replace(/\D/g, '');
+      if (digits.length < 7 || digits.length > 15) {
+        phoneInput.setCustomValidity('Phone number must contain between 7 and 15 digits');
+        phoneInput.reportValidity();
+        return;
+      }
+    }
+    
     if (!demoForm.reportValidity()) return;
 
     const values = new FormData(demoForm);

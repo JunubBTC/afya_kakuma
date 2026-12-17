@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Demo Form Test</title>
+    <style>
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            max-width: 600px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .test-form {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #123d36;
+            margin-bottom: 10px;
+        }
+        .info {
+            background: #e3f2fd;
+            padding: 15px;
+            border-radius: 4px;
+            margin-bottom: 20px;
+            font-size: 14px;
+        }
+        label {
+            display: block;
+            margin-bottom: 15px;
+            font-weight: 500;
+        }
+        input, select {
+            width: 100%;
+            padding: 10px;
+            margin-top: 5px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+            box-sizing: border-box;
+        }
+        input:focus, select:focus {
+            outline: 2px solid #123d36;
+            border-color: #123d36;
+        }
+        .checkbox-label {
+            display: flex;
+            align-items: start;
+            gap: 10px;
+        }
+        .checkbox-label input {
+            width: auto;
+            margin-top: 3px;
+        }
+        button {
+            background: #123d36;
+            color: white;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 4px;
+            font-size: 16px;
+            cursor: pointer;
+            width: 100%;
+            margin-top: 10px;
+        }
+        button:hover {
+            background: #0d2d27;
+        }
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        .status {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 4px;
+            display: none;
+        }
+        .status.success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+            display: block;
+        }
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+            display: block;
+        }
+        .validation-errors {
+            background: #fff3cd;
+            padding: 15px;
+            border-radius: 4px;
+            margin-bottom: 20px;
+            border: 1px solid #ffc107;
+            display: none;
+        }
+        .validation-errors.show {
+            display: block;
+        }
+        .validation-errors h3 {
+            margin-top: 0;
+            color: #856404;
+        }
+        .validation-errors ul {
+            margin: 10px 0 0 0;
+            padding-left: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="test-form">
+        <h1>Demo Form Test</h1>
+        <div class="info">
+            <strong>Test Page:</strong> Use this page to test the demo booking form with detailed validation feedback.
+        </div>
+
+        <div class="validation-errors" id="validationErrors">
+            <h3>Validation Errors:</h3>
+            <ul id="errorList"></ul>
+        </div>
+
+        <form id="testForm">
+            <label>
+                Full name *
+                <input type="text" name="name" required maxlength="120" placeholder="Your name">
+            </label>
+
+            <label>
+                Work email *
+                <input type="email" name="email" required maxlength="180" placeholder="you@facility.org" 
+                       pattern="[^\s@]+@[^\s@]+\.[^\s@]+" title="Enter a valid email address">
+            </label>
+
+            <label>
+                Country *
+                <input type="text" name="country" required maxlength="100" placeholder="Kenya">
+            </label>
+
+            <label>
+                Phone number *
+                <input type="tel" name="phone" required maxlength="32" placeholder="+254 700 000 000" 
+                       pattern="[+()0-9\s.-]{7,32}" title="Enter a valid phone number with 7-15 digits">
+            </label>
+
+            <label>
+                Healthcare facility *
+                <input type="text" name="facility" required maxlength="160" placeholder="Facility name">
+            </label>
+
+            <label>
+                Your role *
+                <select name="role" required>
+                    <option value="" disabled selected>Select your role</option>
+                    <option>Facility administrator</option>
+                    <option>Healthcare professional</option>
+                    <option>IT or digital health lead</option>
+                    <option>Program or organization lead</option>
+                    <option>Other</option>
+                </select>
+            </label>
+
+            <label>
+                Preferred date *
+                <input type="date" name="date" required placeholder="yyyy-mm-dd">
+            </label>
+
+            <label>
+                Preferred time *
+                <input type="time" name="time" required placeholder="HH:MM">
+            </label>
+
+            <label class="checkbox-label">
+                <input type="checkbox" name="consent" required>
+                <span>By submitting, I agree that Afya Kakuma may contact me. I can opt out at any time.</span>
+            </label>
+
+            <button type="submit" id="submitBtn">Submit Test Form</button>
+        </form>
+
+        <div class="status" id="status"></div>
+    </div>
+
+    <script>
+        const form = document.getElementById('testForm');
+        const status = document.getElementById('status');
+        const submitBtn = document.getElementById('submitBtn');
+        const validationErrors = document.getElementById('validationErrors');
+        const errorList = document.getElementById('errorList');
+        const dateInput = form.elements.namedItem('date');
+        const phoneInput = form.elements.namedItem('phone');
+
+        // Set minimum date to today
+        if (dateInput) {
+            const today = new Date();
+            const localToday = [
+                today.getFullYear(),
+                String(today.getMonth() + 1).padStart(2, '0'),
+                String(today.getDate()).padStart(2, '0'),
+            ].join('-');
+            dateInput.min = localToday;
+        }
+
+        // Add phone validation
+        if (phoneInput) {
+            phoneInput.addEventListener('input', () => {
+                const digits = phoneInput.value.replace(/\D/g, '');
+                if (phoneInput.value && (digits.length < 7 || digits.length > 15)) {
+                    phoneInput.setCustomValidity('Phone number must contain between 7 and 15 digits');
+                } else {
+                    phoneInput.setCustomValidity('');
+                }
+            });
+        }
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            // Clear previous status
+            status.className = 'status';
+            status.textContent = '';
+            validationErrors.classList.remove('show');
+            errorList.innerHTML = '';
+
+            // Validate phone
+            if (phoneInput) {
+                const digits = phoneInput.value.replace(/\D/g, '');
+                if (digits.length < 7 || digits.length > 15) {
+                    phoneInput.setCustomValidity('Phone number must contain between 7 and 15 digits');
+                    phoneInput.reportValidity();
+                    return;
+                }
+            }
+
+            // Check HTML5 validation
+            if (!form.reportValidity()) {
+                return;
+            }
+
+            const formData = new FormData(form);
+            const data = {
+                name: formData.get('name'),
+                email: formData.get('email'),
+                country: formData.get('country'),
+                phone: formData.get('phone'),
+                facility: formData.get('facility'),
+                role: formData.get('role'),
+                date: formData.get('date'),
+                time: formData.get('time'),
+                timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                consent: formData.get('consent') === 'on',
+            };
+
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Submitting...';
+
+            try {
+                console.log('Submitting data:', data);
+
+                const response = await fetch('/api/demo', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(data),
+                });
+
+                console.log('Response status:', response.status);
+
+                let result;
+                try {
+                    result = await response.json();
+                    console.log('Response data:', result);
+                } catch (parseError) {
+                    console.error('JSON parse error:', parseError);
+                    throw new Error('Invalid response from server');
+                }
+
+                if (!response.ok) {
+                    // Show validation errors if any
+                    if (result.error) {
+                        const errors = [result.error];
+                        errorList.innerHTML = errors.map(err => `<li>${err}</li>`).join('');
+                        validationErrors.classList.add('show');
+                    }
+                    throw new Error(result.error || 'Submission failed');
+                }
+
+                status.className = 'status success';
+                status.textContent = result.message || 'Success! Your demo request has been submitted.';
+                form.reset();
+
+            } catch (error) {
+                console.error('Submission error:', error);
+                status.className = 'status error';
+                status.textContent = error.message || 'An error occurred. Please try again.';
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Submit Test Form';
+            }
+        });
+    </script>
+</body>
+</html>

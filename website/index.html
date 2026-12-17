@@ -250,16 +250,16 @@
             <div class="form-heading"><span>REQUEST A FREE DEMO</span><small>Fields marked * are required</small></div>
             <div class="form-fields">
               <label>Full name *<input name="name" autocomplete="name" required maxlength="120" placeholder="Your name"></label>
-              <label>Work email *<input name="email" type="email" autocomplete="email" required maxlength="180" placeholder="you@facility.org"></label>
+              <label>Work email *<input name="email" type="email" autocomplete="email" required maxlength="180" placeholder="you@facility.org" pattern="[^\s@]+@[^\s@]+\.[^\s@]+" title="Enter a valid email address"></label>
               <label>Country *<input name="country" autocomplete="country-name" required maxlength="100" placeholder="Country"></label>
-              <label>Phone number *<input name="phone" type="tel" autocomplete="tel" required maxlength="32" placeholder="+254 700 000 000"></label>
+              <label>Phone number *<input name="phone" type="tel" autocomplete="tel" required maxlength="32" placeholder="+254 700 000 000" pattern="[+()0-9\s.-]{7,32}" title="Enter a valid phone number with 7-15 digits"></label>
               <label>Healthcare facility *<input name="facility" required maxlength="160" placeholder="Facility name"></label>
               <label>Your role *<select name="role" required><option value="" disabled selected>Select your role</option><option>Facility administrator</option><option>Healthcare professional</option><option>IT or digital health lead</option><option>Program or organization lead</option><option>Other</option></select></label>
-              <label>Preferred date *<input name="date" type="date" required></label>
-              <label>Preferred time *<input name="time" type="time" required></label>
+              <label>Preferred date *<input name="date" type="date" required placeholder="yyyy-mm-dd"></label>
+              <label>Preferred time *<input name="time" type="time" required placeholder="HH:MM"></label>
             </div>
             <label class="consent-label"><input name="consent" type="checkbox" required><span>By submitting, I agree that Afya Kakuma may contact me by email, phone, SMS or WhatsApp using the details provided. I can opt out at any time. I have read the <a href="privacy.html">Privacy Policy</a>.</span></label>
-            <button class="button button-primary form-submit" type="submit" disabled>Book your free demo <span aria-hidden="true">&rarr;</span></button>
+            <button class="button button-primary form-submit" type="submit">Book your free demo <span aria-hidden="true">&rarr;</span></button>
             <p class="form-status" id="form-status" role="status" aria-live="polite" hidden></p>
             <small class="form-privacy-note">Your request is sent to our demo-request spreadsheet. Please do not include patient names or other patient health information.</small>
           </form>
