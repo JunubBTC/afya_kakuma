@@ -1173,10 +1173,6 @@ function App() {
     }
   }
 
-  const isDoctor = user?.role === 'Clinician';
-  const isLabTech = user?.role === 'LabTechnician';
-  const isPharmacist = user?.role === 'Pharmacist';
-  
   // Doctor-specific navigation sections
   const doctorSections = [
     { id: 'doctor-outpatients', label: 'Outpatients', icon: '👤', group: 'Clinical Queue' },
