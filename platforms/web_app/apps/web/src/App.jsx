@@ -57,6 +57,9 @@ const symptomTestSuggestions = {
   'Painful urination': ['Urinalysis'],
 };
 const storageKey = 'afya-hospital-flow-v1';
+const appVersion = 'v2.0.0'; // Update this when making breaking changes
+const versionKey = 'afya-app-version';
+
 const createPrescriptionLine = () => ({
   catalogItemId: '',
   drugName: '',
@@ -73,6 +76,15 @@ const formatKES = (amount) => amount === null || amount === undefined
 
 function readPatients() {
   try {
+    // Check version and clear if outdated
+    const storedVersion = localStorage.getItem(versionKey);
+    if (storedVersion !== appVersion) {
+      console.log(`Version mismatch: ${storedVersion} -> ${appVersion}. Clearing local data.`);
+      localStorage.clear();
+      localStorage.setItem(versionKey, appVersion);
+      return [];
+    }
+
     const storedPatients = JSON.parse(localStorage.getItem(storageKey) || '[]');
     return Array.isArray(storedPatients)
       ? storedPatients.map((patient) => patient.department === 'triage'
@@ -158,7 +170,21 @@ function App() {
 
   useEffect(() => {
     localStorage.setItem(storageKey, JSON.stringify(patients));
+    localStorage.setItem(versionKey, appVersion);
   }, [patients]);
+
+  useEffect(() => {
+    // Force version check on mount
+    const storedVersion = localStorage.getItem(versionKey);
+    if (storedVersion && storedVersion !== appVersion) {
+      console.log(`App updated: ${storedVersion} -> ${appVersion}. Reloading to apply changes.`);
+      localStorage.clear();
+      localStorage.setItem(versionKey, appVersion);
+      window.location.reload();
+    } else if (!storedVersion) {
+      localStorage.setItem(versionKey, appVersion);
+    }
+  }, []);
 
   useEffect(() => {
     if (user && !isAdmin) setDepartmentFilter(userDepartment);
@@ -1261,7 +1287,7 @@ function App() {
         {isAdmin && <button className="nav-item" onClick={() => signOut({ redirect: false })}>
           <span className="nav-symbol">↪</span><span>Sign out</span>
         </button>}
-        <div className="sidebar-footer"><span className="online-dot" /> Local workspace <span className="offline-tag">Offline ready</span></div>
+        <div className="sidebar-footer"><span className="online-dot" /> Local workspace <span className="offline-tag">Offline ready</span> <small style={{ marginLeft: '8px', opacity: 0.6 }}>{appVersion}</small></div>
       </aside>
 
       <main className="main-area" id="workspace">
