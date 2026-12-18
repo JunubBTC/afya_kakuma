@@ -132,6 +132,7 @@ function App() {
   const [symptomSavePending, setSymptomSavePending] = useState(false);
   const [labOrderError, setLabOrderError] = useState('');
   const [labOrderPending, setLabOrderPending] = useState(false);
+  const [selectedLabTests, setSelectedLabTests] = useState([]);
   const [newStaffRole, setNewStaffRole] = useState('Clinician');
   const [newStaffDepartment, setNewStaffDepartment] = useState('consultation');
   const [notice, setNotice] = useState('');
@@ -240,14 +241,16 @@ function App() {
         const assignedPatients = data.appointments.map((appointment) => {
           const assignedAt = new Date(appointment.scheduledAt).toISOString();
           const doctor = appointment.clinician.name || appointment.clinician.department || 'Clinician';
-          const latestLabOrder = appointment.encounter?.labOrders?.[0];
+          const labOrders = appointment.encounter?.labOrders || [];
+          const pendingLabOrders = labOrders.filter(order => order.status === 'Pending');
+          const completedLabOrders = labOrders.filter(order => order.status === 'Completed');
           
           // Determine patient status based on workflow stage
           let status = 'Waiting for consultation';
           if (appointment.status === 'LabCompleted') {
-            status = `✓ Lab results ready: ${latestLabOrder?.testName || 'test completed'}`;
+            status = `✓ ${completedLabOrders.length} lab result${completedLabOrders.length > 1 ? 's' : ''} ready for review`;
           } else if (appointment.status === 'LabRequested') {
-            status = `⏳ Waiting for lab results: ${latestLabOrder?.testName || 'test pending'}`;
+            status = `⏳ Waiting for ${pendingLabOrders.length} lab test${pendingLabOrders.length > 1 ? 's' : ''}`;
           } else if (appointment.status === 'PharmacyRequested') {
             status = '💊 Prescription sent to pharmacy';
           } else if (appointment.status === 'PharmacyCompleted') {
@@ -270,10 +273,13 @@ function App() {
             room: appointment.room || '',
             symptoms: appointment.encounter?.symptoms || [],
             symptomNotes: appointment.encounter?.symptomNotes || '',
-            labOrder: latestLabOrder?.testName || '',
-            labOrderId: latestLabOrder?.id || '',
-            labOrderPrice: latestLabOrder?.unitPrice ?? null,
-            labResult: latestLabOrder?.resultValue === 'Pending' ? '' : latestLabOrder?.resultValue || '',
+            labOrders: labOrders.map(order => ({
+              id: order.id,
+              testName: order.testName,
+              status: order.status,
+              result: order.resultValue === 'Pending' ? '' : order.resultValue || '',
+              price: order.unitPrice,
+            })),
             prescriptions: appointment.encounter?.prescriptions || [],
             createdAt: assignedAt,
             history: [{ label: `Assigned to ${doctor} for consultation`, time: assignedAt }],
@@ -670,6 +676,7 @@ function App() {
     setLabResult(patient.labResult || '');
     setSelectedSymptoms(patient.symptoms || []);
     setSymptomNotes(patient.symptomNotes || '');
+    setSelectedLabTests([]);
     setLabOrderError('');
     setPrescriptionError('');
   }
@@ -760,36 +767,49 @@ function App() {
       setLabOrderError('This patient is not connected to a shared consultation record');
       return;
     }
+    
+    if (selectedLabTests.length === 0) {
+      setLabOrderError('Please select at least one laboratory test');
+      return;
+    }
+    
     const data = new FormData(event.currentTarget);
-    const formElement = event.currentTarget;
-    const testName = data.get('labOrder');
+    const priority = data.get('labPriority');
     setLabOrderError('');
     setLabOrderPending(true);
+    
     try {
-      const response = await fetch(`/api/consultations/${encodeURIComponent(selectedPatient.appointmentId)}/lab-orders`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          testName,
-          priority: data.get('labPriority'),
-          symptoms: selectedSymptoms,
-          symptomNotes,
-        }),
+      // Send each selected test as a separate order
+      const orderPromises = selectedLabTests.map(async (testId) => {
+        const test = pricedLabItems.find(item => item.id === testId);
+        const response = await fetch(`/api/consultations/${encodeURIComponent(selectedPatient.appointmentId)}/lab-orders`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            testName: test.itemName,
+            priority,
+            symptoms: selectedSymptoms,
+            symptomNotes,
+          }),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || `Unable to order ${test.itemName}`);
+        return result;
       });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Unable to send test to laboratory');
+      
+      await Promise.all(orderPromises);
+      
+      const testNames = selectedLabTests.map(id => pricedLabItems.find(item => item.id === id)?.itemName).join(', ');
       changePatient(selectedPatient.id, {
         symptoms: selectedSymptoms,
         symptomNotes,
-        status: `⏳ Lab test ordered: ${testName} - Waiting for results`,
-        labOrder: testName,
-        labOrderId: result.order.id,
-        labOrderPrice: result.order.unitPrice ?? null,
-        labResult: '',
-      }, `${testName} sent to laboratory`);
-      formElement.reset();
+        status: `⏳ Lab tests ordered (${selectedLabTests.length}): ${testNames.substring(0, 50)}${testNames.length > 50 ? '...' : ''} - Waiting for results`,
+      }, `${selectedLabTests.length} lab test${selectedLabTests.length > 1 ? 's' : ''} sent to laboratory`);
+      
+      setSelectedLabTests([]);
+      setNotice(`${selectedLabTests.length} test${selectedLabTests.length > 1 ? 's' : ''} sent to laboratory`);
     } catch (error) {
-      setLabOrderError(error.message || 'Unable to send test to laboratory');
+      setLabOrderError(error.message || 'Unable to send tests to laboratory');
     } finally {
       setLabOrderPending(false);
     }
@@ -1613,18 +1633,29 @@ function App() {
     if (selectedPatient.department === 'consultation') return (
       <>
         <p className="action-label">CLINICIAN WORKFLOW</p>
-        {selectedPatient.labResult && (
-          <div className="result-box" style={{background: '#e8f5e9', border: '2px solid #4caf50', padding: '12px', marginBottom: '16px'}}>
-            <strong style={{color: '#2e7d32'}}>✓ Lab Result Available</strong>
-            <p style={{marginTop: '8px', fontSize: '14px'}}>{selectedPatient.labResult}</p>
-            <p style={{marginTop: '8px', fontSize: '12px', color: '#666'}}>Review result and prescribe treatment below</p>
+        {selectedPatient.labOrders && selectedPatient.labOrders.some(order => order.result) && (
+          <div style={{marginBottom: '16px'}}>
+            <div style={{background: '#e8f5e9', border: '2px solid #4caf50', padding: '12px', borderRadius: '8px'}}>
+              <strong style={{color: '#2e7d32', display: 'block', marginBottom: '8px'}}>✓ Lab Results Available</strong>
+              {selectedPatient.labOrders.filter(order => order.result).map(order => (
+                <div key={order.id} style={{marginBottom: '8px', padding: '8px', background: 'white', borderRadius: '4px'}}>
+                  <strong style={{color: '#1976d2', fontSize: '14px'}}>{order.testName}</strong>
+                  <p style={{margin: '4px 0 0 0', fontSize: '13px'}}>{order.result}</p>
+                </div>
+              ))}
+              <p style={{marginTop: '12px', fontSize: '12px', color: '#666'}}>Review results and prescribe treatment below</p>
+            </div>
           </div>
         )}
-        {selectedPatient.status?.includes('Waiting for lab') && (
-          <div className="order-box" style={{background: '#fff3e0', border: '1px solid #ff9800', padding: '12px', marginBottom: '16px'}}>
-            <span style={{color: '#e65100'}}>⏳ Laboratory Status</span>
-            <strong>{selectedPatient.labOrder} — Pending</strong>
-            <p style={{fontSize: '12px', marginTop: '4px', color: '#666'}}>Wait for lab technician to complete test</p>
+        {selectedPatient.labOrders && selectedPatient.labOrders.some(order => order.status === 'Pending' || !order.result) && (
+          <div style={{background: '#fff3e0', border: '1px solid #ff9800', padding: '12px', marginBottom: '16px', borderRadius: '8px'}}>
+            <span style={{color: '#e65100', fontWeight: 'bold'}}>⏳ Pending Lab Tests</span>
+            {selectedPatient.labOrders.filter(order => order.status === 'Pending' || !order.result).map(order => (
+              <div key={order.id} style={{marginTop: '8px'}}>
+                <strong>{order.testName}</strong> - Waiting for results
+              </div>
+            ))}
+            <p style={{fontSize: '12px', marginTop: '8px', color: '#666'}}>Patient stays in your queue. Results will appear here when ready.</p>
           </div>
         )}
         {selectedPatient.status?.includes('Prescription sent') && (
@@ -1646,13 +1677,50 @@ function App() {
         {suggestedLabTests.length > 0 && <p className="suggestion-note">Commonly considered for selected symptoms: {suggestedLabTests.join(', ')}. Suggestions are not diagnoses or automatic orders.</p>}
         {labOrderError && <p className="form-error" role="alert">{labOrderError}</p>}
         <form className="inline-form" onSubmit={orderLab}>
-          <label className="field-label">Select laboratory test<select name="labOrder" defaultValue="" required disabled={pricedLabItems.length === 0}><option value="" disabled>{pricedLabItems.length ? 'Select an admin-priced test' : 'No priced tests available'}</option>{pricedLabItems.map((item) => <option key={item.id} value={item.itemName}>{item.itemName} · {formatKES(item.unitPrice)}{suggestedLabTests.includes(item.itemName) ? ' — commonly considered' : ''}</option>)}</select></label>
-          <label className="field-label">Priority<select name="labPriority" defaultValue="Routine"><option>Routine</option><option>Urgent</option><option>Critical</option></select></label>
-          {pricedLabItems.length === 0 && <p className="symptom-help">Ask an administrator to add laboratory tests and prices before ordering.</p>}
-          {selectedPatient.labResult && <p className="symptom-help" style={{background: '#e8f5e9', padding: '8px', borderRadius: '4px'}}>✓ Lab results received. You can now prescribe treatment below.</p>}
-          {selectedPatient.status?.includes('Waiting for lab') && <p className="symptom-help" style={{background: '#fff3e0', padding: '8px', borderRadius: '4px'}}>⏳ Waiting for lab results. Test will appear in clinician queue when complete.</p>}
+          <p className="action-label">SELECT LABORATORY TESTS (Multiple selection allowed)</p>
+          {pricedLabItems.length === 0 ? (
+            <p className="symptom-help" style={{background: '#fff3e0', padding: '12px', borderRadius: '8px'}}>
+              ⚠️ No laboratory tests available. Ask administrator to add tests and prices.
+            </p>
+          ) : (
+            <>
+              <div className="symptom-grid" style={{marginBottom: '12px'}}>
+                {pricedLabItems.map((item) => (
+                  <label key={item.id} style={{display: 'flex', alignItems: 'center', padding: '8px', background: selectedLabTests.includes(item.id) ? '#e3f2fd' : 'transparent', borderRadius: '4px'}}>
+                    <input 
+                      type="checkbox" 
+                      checked={selectedLabTests.includes(item.id)}
+                      onChange={(event) => setSelectedLabTests((current) => 
+                        event.target.checked 
+                          ? [...current, item.id] 
+                          : current.filter((id) => id !== item.id)
+                      )}
+                      style={{marginRight: '8px'}}
+                    />
+                    <span style={{flex: 1}}>{item.itemName}</span>
+                    <strong style={{marginLeft: '8px', color: '#1976d2'}}>{formatKES(item.unitPrice)}</strong>
+                    {suggestedLabTests.includes(item.itemName) && <span style={{marginLeft: '8px', fontSize: '11px', color: '#666'}}>✓ Suggested</span>}
+                  </label>
+                ))}
+              </div>
+              {selectedLabTests.length > 0 && (
+                <div style={{background: '#e8f5e9', padding: '12px', borderRadius: '8px', marginBottom: '12px'}}>
+                  <strong style={{color: '#2e7d32'}}>{selectedLabTests.length} test{selectedLabTests.length > 1 ? 's' : ''} selected</strong>
+                  <p style={{margin: '4px 0 0 0', fontSize: '13px', color: '#666'}}>
+                    Total cost: {formatKES(selectedLabTests.reduce((sum, id) => {
+                      const item = pricedLabItems.find(i => i.id === id);
+                      return sum + (item?.unitPrice || 0);
+                    }, 0))}
+                  </p>
+                </div>
+              )}
+              <label className="field-label">Priority<select name="labPriority" defaultValue="Routine"><option>Routine</option><option>Urgent</option><option>Critical</option></select></label>
+            </>
+          )}
+          {selectedPatient.labOrders && selectedPatient.labOrders.some(order => order.result) && <p className="symptom-help" style={{background: '#e8f5e9', padding: '8px', borderRadius: '4px'}}>✓ Lab results received. You can now prescribe treatment below.</p>}
+          {selectedPatient.status?.includes('Waiting for lab') && <p className="symptom-help" style={{background: '#fff3e0', padding: '8px', borderRadius: '4px'}}>ℹ️ Patient remains in your queue while waiting for lab results. You can order additional tests if needed.</p>}
           {awaitingPharmacy && <p className="symptom-help" style={{background: '#e1f5fe', padding: '8px', borderRadius: '4px'}}>💊 Prescription sent to pharmacy. Patient will collect medicines there.</p>}
-          <button className="secondary-button action-button" type="submit" disabled={labOrderPending || pricedLabItems.length === 0 || awaitingPharmacy || selectedPatient.labResult}>{labOrderPending ? 'Sending…' : selectedPatient.labResult ? 'Lab result received' : 'Send test to laboratory'}</button>
+          <button className="secondary-button action-button" type="submit" disabled={labOrderPending || pricedLabItems.length === 0 || selectedLabTests.length === 0 || awaitingPharmacy}>{labOrderPending ? 'Sending…' : selectedLabTests.length === 0 ? 'Select tests to order' : `Order ${selectedLabTests.length} test${selectedLabTests.length > 1 ? 's' : ''} → Patient stays in queue`}</button>
         </form>
         <form className="inline-form prescription-form" onSubmit={sendPrescription}>
           <p className="action-label">PRESCRIBE MEDICINES</p>
