@@ -238,22 +238,38 @@ function App() {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Unable to load consultation queue');
 
-        const assignedPatients = data.appointments.map((appointment) => {
+        const assignedPatients = data.appointments
+          .filter(appointment => {
+            // Exclude patients that are currently in laboratory (LabRequested but not LabCompleted)
+            if (user.role === 'Clinician' && appointment.status === 'LabRequested') {
+              return false;
+            }
+            return true;
+          })
+          .map((appointment) => {
           const assignedAt = new Date(appointment.scheduledAt).toISOString();
           const doctor = appointment.clinician.name || appointment.clinician.department || 'Clinician';
           const labOrders = appointment.encounter?.labOrders || [];
-          const pendingLabOrders = labOrders.filter(order => order.status === 'Pending');
-          const completedLabOrders = labOrders.filter(order => order.status === 'Completed');
+          const pendingLabOrders = labOrders.filter(order => order.status === 'Pending' || order.status === 'InProgress' || order.status === 'Ordered');
+          const completedLabOrders = labOrders.filter(order => order.status === 'Completed' || order.status === 'Critical');
           
-          // Determine patient status based on workflow stage
+          // Determine patient department and status based on workflow stage
+          let department = 'consultation';
           let status = 'Waiting for consultation';
-          if (appointment.status === 'LabCompleted') {
+          
+          if (appointment.status === 'LabRequested') {
+            // Patient is in laboratory
+            department = 'laboratory';
+            status = `In laboratory - ${pendingLabOrders.length} test${pendingLabOrders.length > 1 ? 's' : ''} pending`;
+          } else if (appointment.status === 'LabCompleted') {
+            // Lab complete, back in consultation for review
+            department = 'consultation';
             status = `✓ ${completedLabOrders.length} lab result${completedLabOrders.length > 1 ? 's' : ''} ready for review`;
-          } else if (appointment.status === 'LabRequested') {
-            status = `⏳ Waiting for ${pendingLabOrders.length} lab test${pendingLabOrders.length > 1 ? 's' : ''}`;
           } else if (appointment.status === 'PharmacyRequested') {
+            department = 'pharmacy';
             status = '💊 Prescription sent to pharmacy';
           } else if (appointment.status === 'PharmacyCompleted') {
+            department = 'pharmacy';
             status = '✓ Medicine dispensed - Visit complete';
           }
           
@@ -266,7 +282,7 @@ function App() {
             sex: appointment.patient.sex,
             complaint: appointment.presentingConcern,
             acuity: appointment.priority,
-            department: 'consultation',
+            department,
             status,
             doctor,
             clinicianId: appointment.clinician.id,
@@ -502,9 +518,7 @@ function App() {
         case 'doctor-outpatients':
           return active.filter((patient) => 
             patient.department === 'consultation' && 
-            patient.clinicianId === doctorId &&
-            !patient.labOrder &&
-            patient.prescriptions?.length === 0
+            patient.clinicianId === doctorId
           );
         case 'doctor-inpatients':
           return active.filter((patient) => 
@@ -513,8 +527,9 @@ function App() {
           );
         case 'doctor-lab-results':
           return active.filter((patient) => 
+            patient.department === 'consultation' &&
             patient.clinicianId === doctorId &&
-            (patient.status?.includes('Lab results ready') || patient.status?.includes('LabCompleted'))
+            patient.labOrders?.some(order => order.result)
           );
         case 'doctor-pharmacy':
           return active.filter((patient) => 
@@ -522,7 +537,10 @@ function App() {
             patient.clinicianId === doctorId
           );
         default:
-          return active.filter((patient) => patient.clinicianId === doctorId);
+          return active.filter((patient) => 
+            patient.clinicianId === doctorId &&
+            patient.department !== 'laboratory'
+          );
       }
     }
     
@@ -800,14 +818,18 @@ function App() {
       await Promise.all(orderPromises);
       
       const testNames = selectedLabTests.map(id => pricedLabItems.find(item => item.id === id)?.itemName).join(', ');
+      
+      // Move patient to laboratory department
       changePatient(selectedPatient.id, {
+        department: 'laboratory',
         symptoms: selectedSymptoms,
         symptomNotes,
-        status: `⏳ Lab tests ordered (${selectedLabTests.length}): ${testNames.substring(0, 50)}${testNames.length > 50 ? '...' : ''} - Waiting for results`,
-      }, `${selectedLabTests.length} lab test${selectedLabTests.length > 1 ? 's' : ''} sent to laboratory`);
+        status: `${selectedLabTests.length} test${selectedLabTests.length > 1 ? 's' : ''} ordered - In laboratory`,
+      }, `Patient sent to laboratory for ${selectedLabTests.length} test${selectedLabTests.length > 1 ? 's' : ''}`);
       
       setSelectedLabTests([]);
-      setNotice(`${selectedLabTests.length} test${selectedLabTests.length > 1 ? 's' : ''} sent to laboratory`);
+      setSelectedId(null);
+      setNotice(`Patient sent to laboratory for ${selectedLabTests.length} test${selectedLabTests.length > 1 ? 's' : ''}`);
     } catch (error) {
       setLabOrderError(error.message || 'Unable to send tests to laboratory');
     } finally {
@@ -1647,17 +1669,6 @@ function App() {
             </div>
           </div>
         )}
-        {selectedPatient.labOrders && selectedPatient.labOrders.some(order => order.status === 'Pending' || !order.result) && (
-          <div style={{background: '#fff3e0', border: '1px solid #ff9800', padding: '12px', marginBottom: '16px', borderRadius: '8px'}}>
-            <span style={{color: '#e65100', fontWeight: 'bold'}}>⏳ Pending Lab Tests</span>
-            {selectedPatient.labOrders.filter(order => order.status === 'Pending' || !order.result).map(order => (
-              <div key={order.id} style={{marginTop: '8px'}}>
-                <strong>{order.testName}</strong> - Waiting for results
-              </div>
-            ))}
-            <p style={{fontSize: '12px', marginTop: '8px', color: '#666'}}>Patient stays in your queue. Results will appear here when ready.</p>
-          </div>
-        )}
         {selectedPatient.status?.includes('Prescription sent') && (
           <div className="order-box" style={{background: '#e1f5fe', border: '1px solid #03a9f4', padding: '12px', marginBottom: '16px'}}>
             <span style={{color: '#01579b'}}>💊 Pharmacy Status</span>
@@ -1718,9 +1729,8 @@ function App() {
             </>
           )}
           {selectedPatient.labOrders && selectedPatient.labOrders.some(order => order.result) && <p className="symptom-help" style={{background: '#e8f5e9', padding: '8px', borderRadius: '4px'}}>✓ Lab results received. You can now prescribe treatment below.</p>}
-          {selectedPatient.status?.includes('Waiting for lab') && <p className="symptom-help" style={{background: '#fff3e0', padding: '8px', borderRadius: '4px'}}>ℹ️ Patient remains in your queue while waiting for lab results. You can order additional tests if needed.</p>}
           {awaitingPharmacy && <p className="symptom-help" style={{background: '#e1f5fe', padding: '8px', borderRadius: '4px'}}>💊 Prescription sent to pharmacy. Patient will collect medicines there.</p>}
-          <button className="secondary-button action-button" type="submit" disabled={labOrderPending || pricedLabItems.length === 0 || selectedLabTests.length === 0 || awaitingPharmacy}>{labOrderPending ? 'Sending…' : selectedLabTests.length === 0 ? 'Select tests to order' : `Order ${selectedLabTests.length} test${selectedLabTests.length > 1 ? 's' : ''} → Patient stays in queue`}</button>
+          <button className="secondary-button action-button" type="submit" disabled={labOrderPending || pricedLabItems.length === 0 || selectedLabTests.length === 0 || awaitingPharmacy}>{labOrderPending ? 'Sending…' : selectedLabTests.length === 0 ? 'Select tests to order' : `Send patient to laboratory for ${selectedLabTests.length} test${selectedLabTests.length > 1 ? 's' : ''}`}</button>
         </form>
         <form className="inline-form prescription-form" onSubmit={sendPrescription}>
           <p className="action-label">PRESCRIBE MEDICINES</p>
