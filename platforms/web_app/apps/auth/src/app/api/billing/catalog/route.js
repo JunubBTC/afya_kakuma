@@ -7,10 +7,24 @@ const categories = ['Medicine', 'Laboratory'];
 
 function parsePrice(value) {
   if (value === null || value === '') return null;
-  const price = Number(value);
-  if (!Number.isFinite(price) || price < 0 || price > 100000000 || !/^\d+(\.\d{1,2})?$/.test(String(value))) {
+  
+  // Convert to string and clean it
+  const stringValue = String(value).trim();
+  if (stringValue === '') return null;
+  
+  const price = Number(stringValue);
+  
+  // Check if it's a valid number
+  if (!Number.isFinite(price) || price < 0 || price > 100000000) {
     return undefined;
   }
+  
+  // Check decimal places (allow integers and up to 2 decimal places)
+  const decimalPart = stringValue.split('.')[1];
+  if (decimalPart && decimalPart.length > 2) {
+    return undefined;
+  }
+  
   return price.toFixed(2);
 }
 
