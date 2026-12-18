@@ -142,14 +142,19 @@ function App() {
   const [routeDepartment, setRouteDepartment] = useState('radiology');
   const [admitWard, setAdmitWard] = useState('male-ward');
   const user = session?.user;
+  
+  console.log('[APP] Session user:', user);
+  console.log('[APP] Auth status:', authStatus);
+  
   const isAdmin = user?.role === 'Admin';
   const isDoctor = user?.role === 'Clinician';
   const isLabTech = user?.role === 'LabTechnician';
   const isPharmacist = user?.role === 'Pharmacist';
+  const isCHW = user?.role === 'CHW' || user?.role === 'TriageNurse';
   const canViewBilling = ['Admin', 'Pharmacist', 'LabTechnician', 'HMISClerk', 'CampHealthCoordinator'].includes(user?.role);
   const userDepartment = user?.role === 'CampHealthCoordinator'
     ? 'all'
-    : user?.role === 'TriageNurse'
+    : user?.role === 'TriageNurse' || user?.role === 'CHW'
       ? 'registration'
       : isDoctor
         ? 'doctor-outpatients'
@@ -158,6 +163,10 @@ function App() {
           : isPharmacist
             ? 'pharmacy-pending'
             : user?.department || 'consultation';
+            
+  console.log('[APP] User role:', user?.role);
+  console.log('[APP] User department:', userDepartment);
+  console.log('[APP] Is CHW:', isCHW);
   const currentDepartment = isAdmin 
     ? 'admin-dashboard' 
     : (isDoctor && departmentFilter.startsWith('doctor-')) 
@@ -1231,7 +1240,12 @@ function App() {
         ? labSections
         : isPharmacist
           ? pharmacySections
-          : departments.filter(({ id }) => id === userDepartment);
+          : isCHW
+            ? [{ id: 'registration', label: 'Registration', group: 'Front desk' }]
+            : departments.filter(({ id }) => id === userDepartment);
+  
+  console.log('[APP] Nav departments:', navDepartments);
+  
   const groupedDepartments = [...new Set(navDepartments.map(({ group }) => group))];
 
   if (authStatus === 'loading') return <LoginScreen loading />;
@@ -1649,19 +1663,29 @@ function LoginScreen({ loading = false, update }) {
     setPending(true);
     setError('');
     const form = new FormData(event.currentTarget);
+    
+    console.log('[LOGIN] Attempting login for:', form.get('email'));
+    
     const result = await signIn('credentials', {
       email: form.get('email'),
       password: form.get('password'),
       redirect: false,
     });
+    
+    console.log('[LOGIN] Sign in result:', result);
+    
     if (result?.code === 'account-deactivated') {
       setError('This account has been deactivated after three incorrect password attempts. Contact an administrator to restore access.');
     } else if (result?.error === 'CredentialsSignin') {
       setError('Email or password is incorrect, or this staff account has not been created.');
     } else if (result?.error) {
+      console.error('[LOGIN] Sign in error:', result.error);
       setError('Sign-in service is unavailable. Check the database connection and Auth.js secret.');
-    } else {
+    } else if (result?.ok) {
+      console.log('[LOGIN] Login successful, updating session...');
       await update?.();
+      console.log('[LOGIN] Session updated, reloading...');
+      window.location.reload();
     }
     setPending(false);
   }

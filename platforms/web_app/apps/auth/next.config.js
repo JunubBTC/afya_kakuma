@@ -18,7 +18,7 @@ const nextConfig = {
         destination: '/app.html',
       },
       {
-        source: '/:path((?!api|_next|app.html).*)',
+        source: '/:path((?!api|_next|assets|app\\.html|manifest\\.webmanifest|sw\\.js|registerSW\\.js|workbox-).*)',
         destination: '/app.html',
       },
     ];
