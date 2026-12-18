@@ -550,7 +550,7 @@ function App() {
         case 'lab-pending':
           return active.filter((patient) => 
             patient.department === 'laboratory' &&
-            patient.status === 'Pending'
+            patient.status === 'Ordered'
           );
         case 'lab-in-progress':
           return active.filter((patient) => 
@@ -560,7 +560,7 @@ function App() {
         case 'lab-completed':
           return active.filter((patient) => 
             patient.department === 'laboratory' &&
-            (patient.status === 'Completed' || patient.labResult)
+            (patient.status === 'Completed' || patient.status === 'Critical' || patient.labResult)
           );
         default:
           return active.filter((patient) => patient.department === 'laboratory');
@@ -631,9 +631,9 @@ function App() {
       
       patients.forEach((patient) => {
         if (patient.department === 'laboratory') {
-          if (patient.status === 'Pending') result['lab-pending'] += 1;
+          if (patient.status === 'Ordered') result['lab-pending'] += 1;
           if (patient.status === 'InProgress') result['lab-in-progress'] += 1;
-          if (patient.status === 'Completed' || patient.labResult) result['lab-completed'] += 1;
+          if (patient.status === 'Completed' || patient.status === 'Critical' || patient.labResult) result['lab-completed'] += 1;
         }
       });
     }
