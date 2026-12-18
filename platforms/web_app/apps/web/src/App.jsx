@@ -136,7 +136,7 @@ function App() {
   const [newStaffRole, setNewStaffRole] = useState('Clinician');
   const [newStaffDepartment, setNewStaffDepartment] = useState('consultation');
   const [notice, setNotice] = useState('');
-  const [labResult, setLabResult] = useState('');
+  const [labResult, setLabResult] = useState({});
   const [prescriptionLines, setPrescriptionLines] = useState([createPrescriptionLine()]);
   const [prescriptionPending, setPrescriptionPending] = useState(false);
   const [prescriptionError, setPrescriptionError] = useState('');
@@ -368,13 +368,36 @@ function App() {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Unable to load laboratory queue');
 
-        const pendingOrders = data.orders.map((order) => {
-          const encounter = order.encounter;
+        // Group orders by encounter (patient visit)
+        const ordersByEncounter = new Map();
+        data.orders.forEach((order) => {
+          const encounterId = order.encounterId;
+          if (!ordersByEncounter.has(encounterId)) {
+            ordersByEncounter.set(encounterId, []);
+          }
+          ordersByEncounter.get(encounterId).push(order);
+        });
+        
+        // Create one patient entry per encounter with all their tests
+        const pendingOrders = Array.from(ordersByEncounter.values()).map((orders) => {
+          const firstOrder = orders[0];
+          const encounter = firstOrder.encounter;
           const patient = encounter.patient;
           const doctor = encounter.consultationAppointment?.clinician?.name || 'Clinician';
+          
+          // Collect all tests for this patient
+          const allTests = orders.map(o => ({
+            id: o.id,
+            testName: o.testName,
+            status: o.status,
+            unitPrice: o.unitPrice,
+            resultValue: o.resultValue === 'Pending' ? '' : o.resultValue || '',
+          }));
+          
           return {
-            id: order.id,
-            labOrderId: order.id,
+            id: encounter.id, // Use encounterId as unique ID
+            labOrderId: firstOrder.id, // Keep first order ID for compatibility
+            labOrders: allTests, // Array of all lab orders
             appointmentId: encounter.consultationAppointment?.id || '',
             patientId: patient.id,
             uniqueHealthId: patient.uniqueHealthId,
@@ -382,29 +405,29 @@ function App() {
             age: patient.age,
             sex: patient.sex,
             complaint: encounter.subjective || '',
-            acuity: order.priority,
+            acuity: firstOrder.priority,
             department: 'laboratory',
-            status: order.status,
+            status: firstOrder.status, // Use first order status for filtering
             doctor,
             clinicianId: encounter.consultationAppointment?.clinicianId || '',
             room: encounter.consultationAppointment?.room || '',
             symptoms: encounter.symptoms,
             symptomNotes: encounter.symptomNotes || '',
-            labOrder: order.testName,
-            labOrderPrice: order.unitPrice ?? null,
-            labResult: order.resultValue === 'Pending' ? '' : order.resultValue || '',
+            labOrder: allTests.map(t => t.testName).join(', '), // All test names
+            labOrderPrice: allTests.reduce((sum, t) => sum + (t.unitPrice || 0), 0), // Total price
+            labResult: allTests.every(t => t.resultValue) ? 'All completed' : '',
             medication: '',
-            createdAt: order.orderDateTime,
-            history: [{ label: `Lab order from ${doctor}`, time: order.orderDateTime }],
+            createdAt: firstOrder.orderDateTime,
+            history: [{ label: `Lab order from ${doctor}`, time: firstOrder.orderDateTime }],
           };
         });
 
         if (active) {
           setPatients((current) => {
-            const pendingOrderIds = new Set(pendingOrders.map((patient) => patient.labOrderId));
+            const pendingEncounterIds = new Set(pendingOrders.map((patient) => patient.id));
             return [
               ...pendingOrders,
-              ...current.filter((patient) => !patient.labOrderId || pendingOrderIds.has(patient.labOrderId)),
+              ...current.filter((patient) => !patient.labOrders || !pendingEncounterIds.has(patient.id)),
             ];
           });
         }
@@ -865,11 +888,12 @@ function App() {
     }
   }
 
-  function saveLabResult(event) {
+  function saveLabResult(event, testId) {
     event.preventDefault();
-    if (!selectedPatient || !labResult.trim()) return;
-    if (!selectedPatient.labOrderId) {
-      setNotice('This lab order is not connected to the shared laboratory queue');
+    const resultValue = labResult[testId];
+    if (!selectedPatient || !resultValue || !resultValue.trim()) return;
+    if (!testId) {
+      setNotice('Invalid test ID');
       return;
     }
 
@@ -877,19 +901,38 @@ function App() {
     setLabOrderPending(true);
     async function saveResult() {
       try {
-        const response = await fetch(`/api/lab-orders/${encodeURIComponent(selectedPatient.labOrderId)}`, {
+        const response = await fetch(`/api/lab-orders/${encodeURIComponent(testId)}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ resultValue: labResult.trim() }),
+          body: JSON.stringify({ resultValue: resultValue.trim() }),
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Unable to save laboratory result');
         
-        // Remove from lab queue - patient returns to clinician automatically via backend polling
-        setPatients((current) => current.filter((patient) => patient.labOrderId !== selectedPatient.labOrderId));
-        setSelectedId(null);
-        setLabResult('');
-        setNotice('Lab result saved and sent back to clinician for review');
+        // Update the test result in the patient's labOrders array
+        setPatients((current) => current.map((patient) => {
+          if (patient.id === selectedPatient.id && patient.labOrders) {
+            const updatedOrders = patient.labOrders.map(test => 
+              test.id === testId ? { ...test, resultValue: resultValue.trim(), status: 'Completed' } : test
+            );
+            const allCompleted = updatedOrders.every(test => test.resultValue);
+            
+            // If all tests are completed, patient will return to clinician via backend polling
+            if (allCompleted) {
+              setTimeout(() => {
+                setPatients(curr => curr.filter(p => p.id !== selectedPatient.id));
+                setSelectedId(null);
+              }, 1000);
+            }
+            
+            return { ...patient, labOrders: updatedOrders };
+          }
+          return patient;
+        }));
+        
+        // Clear the result for this test
+        setLabResult(prev => ({ ...prev, [testId]: '' }));
+        setNotice('Lab result saved');
       } catch (error) {
         setLabOrderError(error.message || 'Unable to save laboratory result');
       } finally {
@@ -1778,15 +1821,19 @@ function App() {
         <button className="text-button" onClick={dischargePatient}>Complete visit and discharge</button>
       </>
     );
-    if (selectedPatient.department === 'laboratory') return (
+    if (selectedPatient.department === 'laboratory') {
+      const labOrders = selectedPatient.labOrders || [];
+      const allTestsCompleted = labOrders.length > 0 && labOrders.every(test => test.resultValue);
+      
+      return (
       <>
         <p className="action-label">LABORATORY WORKFLOW</p>
         <div className="order-box">
-          <span>Test Requested</span>
+          <span>Tests Requested ({labOrders.length})</span>
           <strong>{selectedPatient.labOrder}</strong>
           <small>Patient: {selectedPatient.name} ({selectedPatient.age} years, {selectedPatient.sex})</small>
           <small>Ordered by: {selectedPatient.doctor}</small>
-          <small>Test price: {formatKES(selectedPatient.labOrderPrice)}</small>
+          <small>Total price: {formatKES(selectedPatient.labOrderPrice)}</small>
         </div>
         {selectedPatient.symptoms?.length > 0 && (
           <div className="complaint-box">
@@ -1794,26 +1841,53 @@ function App() {
             <p>{selectedPatient.symptoms.join(', ')}{selectedPatient.symptomNotes ? ` — ${selectedPatient.symptomNotes}` : ''}</p>
           </div>
         )}
-        <form className="inline-form" onSubmit={saveLabResult}>
-          <label className="field-label">Test Result & Interpretation
-            <textarea 
-              rows="4" 
-              value={labResult} 
-              onChange={(event) => setLabResult(event.target.value)} 
-              placeholder="Enter test result, findings, and clinical interpretation. This will be sent back to the clinician." 
-              required 
-            />
-          </label>
-          <p className="symptom-help" style={{background: '#e8f5e9', padding: '8px', borderRadius: '4px', marginTop: '8px'}}>
-            ℹ️ After saving, results will be sent back to <strong>{selectedPatient.doctor}</strong> for review and treatment prescription
+        
+        {labOrders.map((test, index) => (
+          <div key={test.id} style={{border: '1px solid #e0e0e0', borderRadius: '8px', padding: '12px', marginBottom: '12px', background: test.resultValue ? '#f1f8e9' : '#fff'}}>
+            <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px'}}>
+              <div>
+                <strong style={{fontSize: '14px', color: '#1976d2'}}>
+                  {index + 1}. {test.testName}
+                </strong>
+                {test.resultValue && <span style={{marginLeft: '8px', color: '#388e3c', fontSize: '12px'}}>✓ Completed</span>}
+              </div>
+              <span style={{fontSize: '12px', color: '#666'}}>{formatKES(test.unitPrice)}</span>
+            </div>
+            
+            {test.resultValue ? (
+              <div style={{background: '#fff', padding: '8px', borderRadius: '4px', fontSize: '13px', color: '#666'}}>
+                <strong>Result:</strong> {test.resultValue}
+              </div>
+            ) : (
+              <form className="inline-form" onSubmit={(event) => saveLabResult(event, test.id)} style={{margin: 0}}>
+                <label className="field-label" style={{marginBottom: '8px'}}>
+                  Test Result & Interpretation
+                  <textarea 
+                    rows="3" 
+                    value={labResult[test.id] || ''} 
+                    onChange={(event) => setLabResult(prev => ({...prev, [test.id]: event.target.value}))} 
+                    placeholder="Enter test result, findings, and clinical interpretation" 
+                    required 
+                  />
+                </label>
+                <button className="primary-button" type="submit" disabled={labOrderPending} style={{width: '100%'}}>
+                  {labOrderPending ? 'Saving…' : 'Save result'}
+                </button>
+              </form>
+            )}
+          </div>
+        ))}
+        
+        {allTestsCompleted && (
+          <p className="symptom-help" style={{background: '#e8f5e9', padding: '12px', borderRadius: '4px', marginTop: '12px'}}>
+            ✓ All tests completed. Results have been sent back to <strong>{selectedPatient.doctor}</strong> for review and treatment prescription. Patient will return to consultation queue.
           </p>
-          <button className="primary-button action-button" type="submit" disabled={labOrderPending}>
-            {labOrderPending ? 'Saving…' : 'Save result → Send to clinician'}
-          </button>
-        </form>
+        )}
+        
         {labOrderError && <p className="form-error" role="alert">{labOrderError}</p>}
       </>
     );
+    }
     if (selectedPatient.department === 'pharmacy') {
       const prescriptions = selectedPatient.prescriptions || [];
       const total = prescriptions.reduce((sum, prescription) => sum + Number(prescription.unitPrice || 0) * prescription.quantity, 0);
