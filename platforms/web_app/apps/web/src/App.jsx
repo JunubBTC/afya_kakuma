@@ -241,15 +241,19 @@ function App() {
           const assignedAt = new Date(appointment.scheduledAt).toISOString();
           const doctor = appointment.clinician.name || appointment.clinician.department || 'Clinician';
           const latestLabOrder = appointment.encounter?.labOrders?.[0];
-          const status = appointment.status === 'LabCompleted'
-            ? 'Lab results ready for review'
-            : appointment.status === 'LabRequested'
-              ? 'Waiting for laboratory results'
-              : appointment.status === 'PharmacyRequested'
-                ? 'Prescription sent to pharmacy'
-                : appointment.status === 'PharmacyCompleted'
-                  ? 'Medicine dispensed'
-              : 'Waiting for consultation';
+          
+          // Determine patient status based on workflow stage
+          let status = 'Waiting for consultation';
+          if (appointment.status === 'LabCompleted') {
+            status = `✓ Lab results ready: ${latestLabOrder?.testName || 'test completed'}`;
+          } else if (appointment.status === 'LabRequested') {
+            status = `⏳ Waiting for lab results: ${latestLabOrder?.testName || 'test pending'}`;
+          } else if (appointment.status === 'PharmacyRequested') {
+            status = '💊 Prescription sent to pharmacy';
+          } else if (appointment.status === 'PharmacyCompleted') {
+            status = '✓ Medicine dispensed - Visit complete';
+          }
+          
           return {
             id: appointment.patient.id,
             appointmentId: appointment.id,
@@ -270,7 +274,7 @@ function App() {
             labOrderId: latestLabOrder?.id || '',
             labOrderPrice: latestLabOrder?.unitPrice ?? null,
             labResult: latestLabOrder?.resultValue === 'Pending' ? '' : latestLabOrder?.resultValue || '',
-            prescriptions: [],
+            prescriptions: appointment.encounter?.prescriptions || [],
             createdAt: assignedAt,
             history: [{ label: `Assigned to ${doctor} for consultation`, time: assignedAt }],
           };
@@ -771,12 +775,12 @@ function App() {
       changePatient(selectedPatient.id, {
         symptoms: selectedSymptoms,
         symptomNotes,
-        status: `Lab test ordered: ${testName}`,
+        status: `⏳ Lab test ordered: ${testName} - Waiting for results`,
         labOrder: testName,
         labOrderId: result.order.id,
         labOrderPrice: result.order.unitPrice ?? null,
         labResult: '',
-      }, `${testName} sent to the laboratory`);
+      }, `${testName} sent to laboratory`);
       formElement.reset();
     } catch (error) {
       setLabOrderError(error.message || 'Unable to send test to laboratory');
@@ -832,10 +836,12 @@ function App() {
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Unable to save laboratory result');
+        
+        // Remove from lab queue - patient returns to clinician automatically via backend polling
         setPatients((current) => current.filter((patient) => patient.labOrderId !== selectedPatient.labOrderId));
         setSelectedId(null);
         setLabResult('');
-        setNotice('Lab result saved and sent to the clinician');
+        setNotice('Lab result saved and sent back to clinician for review');
       } catch (error) {
         setLabOrderError(error.message || 'Unable to save laboratory result');
       } finally {
@@ -865,7 +871,7 @@ function App() {
 
       changePatient(selectedPatient.id, {
         ...(isAdmin ? { department: 'pharmacy' } : {}),
-        status: 'Prescription sent to pharmacy',
+        status: '💊 Prescription sent to pharmacy - Waiting for medicines',
         prescriptions: data.prescriptions,
       }, 'Prescription sent to pharmacy');
       setPrescriptionLines([createPrescriptionLine()]);
@@ -880,7 +886,7 @@ function App() {
     if (!selectedPatient?.appointmentId) return;
     const prescriptions = selectedPatient.prescriptions || [];
     const total = prescriptions.reduce((sum, prescription) => sum + Number(prescription.unitPrice || 0) * prescription.quantity, 0);
-    if (!window.confirm(`Confirm ${formatKES(total)} received via ${pharmacyPaymentMethod}, then dispense the listed medicines to ${selectedPatient.name}?`)) return;
+    if (!window.confirm(`Confirm ${formatKES(total)} received via ${pharmacyPaymentMethod}, then dispense medicines to ${selectedPatient.name}?`)) return;
     setPrescriptionPending(true);
     setPrescriptionError('');
     try {
@@ -891,9 +897,12 @@ function App() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Unable to complete pharmacy handoff');
+      
+      // Remove from pharmacy queue - medicines dispensed, patient can go home
       setPatients((current) => current.filter((patient) => patient.appointmentId !== selectedPatient.appointmentId));
       setSelectedId(null);
-      setNotice(`${formatKES(data.amount)} payment recorded via ${data.paymentMethod}; ${data.dispensedCount} prescribed medicine${data.dispensedCount === 1 ? '' : 's'} dispensed`);
+      setNotice(`${formatKES(data.amount)} payment recorded. ${data.dispensedCount} medicine${data.dispensedCount === 1 ? '' : 's'} dispensed. Patient can go home.`);
+      
       try {
         const billingResponse = await fetch('/api/billing');
         const billingData = await billingResponse.json();
@@ -1570,12 +1579,55 @@ function App() {
 
   function renderActions() {
     const awaitingPharmacy = selectedPatient?.status === 'Prescription sent to pharmacy';
-    if (selectedPatient.department === 'registration') return <><p className="action-label">CONSULTATION SCHEDULING</p><label className="field-label">Assign clinician<select value={selectedPatient.clinicianId || ''} onChange={(event) => { const clinician = clinicians.find((item) => item.id === event.target.value); changePatient(selectedPatient.id, { clinicianId: event.target.value, doctor: clinician?.name || '' }, ''); }}><option value="" disabled>Select clinician</option>{clinicians.map((clinician) => <option key={clinician.id} value={clinician.id}>{clinician.name || clinician.department}</option>)}</select></label><label className="field-label">Consultation room<select value={selectedPatient.room || rooms[0]} onChange={(event) => changePatient(selectedPatient.id, { room: event.target.value }, '')}>{rooms.map((room) => <option key={room}>{room}</option>)}</select></label><button className="primary-button action-button" onClick={sendToConsultation}>Schedule consultation <span>→</span></button></>;
+    if (selectedPatient.department === 'registration') return (
+      <>
+        <p className="action-label">CHW REGISTRATION WORKFLOW</p>
+        <p className="symptom-help" style={{background: '#e1f5fe', padding: '8px', borderRadius: '4px', marginBottom: '12px'}}>
+          👤 Register patient and assign to clinician for consultation
+        </p>
+        <label className="field-label">Assign clinician
+          <select value={selectedPatient.clinicianId || ''} onChange={(event) => { 
+            const clinician = clinicians.find((item) => item.id === event.target.value); 
+            changePatient(selectedPatient.id, { clinicianId: event.target.value, doctor: clinician?.name || '' }, ''); 
+          }}>
+            <option value="" disabled>Select clinician</option>
+            {clinicians.map((clinician) => <option key={clinician.id} value={clinician.id}>{clinician.name || clinician.department}</option>)}
+          </select>
+        </label>
+        <label className="field-label">Consultation room
+          <select value={selectedPatient.room || rooms[0]} onChange={(event) => changePatient(selectedPatient.id, { room: event.target.value }, '')}>
+            {rooms.map((room) => <option key={room}>{room}</option>)}
+          </select>
+        </label>
+        <button className="primary-button action-button" onClick={sendToConsultation}>
+          Send to consultation → Patient sees clinician
+        </button>
+      </>
+    );
     if (selectedPatient.department === 'consultation') return (
       <>
-        <p className="action-label">DOCTOR WORKFLOW</p>
-        {selectedPatient.labResult && <div className="result-box"><strong>Lab result</strong><p>{selectedPatient.labResult}</p></div>}
-        {selectedPatient.status === 'Waiting for laboratory results' && <div className="order-box"><span>Laboratory status</span><strong>{selectedPatient.labOrder} — pending</strong></div>}
+        <p className="action-label">CLINICIAN WORKFLOW</p>
+        {selectedPatient.labResult && (
+          <div className="result-box" style={{background: '#e8f5e9', border: '2px solid #4caf50', padding: '12px', marginBottom: '16px'}}>
+            <strong style={{color: '#2e7d32'}}>✓ Lab Result Available</strong>
+            <p style={{marginTop: '8px', fontSize: '14px'}}>{selectedPatient.labResult}</p>
+            <p style={{marginTop: '8px', fontSize: '12px', color: '#666'}}>Review result and prescribe treatment below</p>
+          </div>
+        )}
+        {selectedPatient.status?.includes('Waiting for lab') && (
+          <div className="order-box" style={{background: '#fff3e0', border: '1px solid #ff9800', padding: '12px', marginBottom: '16px'}}>
+            <span style={{color: '#e65100'}}>⏳ Laboratory Status</span>
+            <strong>{selectedPatient.labOrder} — Pending</strong>
+            <p style={{fontSize: '12px', marginTop: '4px', color: '#666'}}>Wait for lab technician to complete test</p>
+          </div>
+        )}
+        {selectedPatient.status?.includes('Prescription sent') && (
+          <div className="order-box" style={{background: '#e1f5fe', border: '1px solid #03a9f4', padding: '12px', marginBottom: '16px'}}>
+            <span style={{color: '#01579b'}}>💊 Pharmacy Status</span>
+            <strong>Prescription sent to pharmacy</strong>
+            <p style={{fontSize: '12px', marginTop: '4px', color: '#666'}}>Patient will collect medicines from pharmacy</p>
+          </div>
+        )}
         <section className="symptom-editor" aria-labelledby="symptom-heading">
           <p className="action-label" id="symptom-heading">REPORTED SIGNS &amp; SYMPTOMS</p>
           <p className="symptom-help">Select the symptoms the patient reports. Test suggestions are prompts only; use clinical judgement and facility protocols.</p>
@@ -1591,8 +1643,10 @@ function App() {
           <label className="field-label">Select laboratory test<select name="labOrder" defaultValue="" required disabled={pricedLabItems.length === 0}><option value="" disabled>{pricedLabItems.length ? 'Select an admin-priced test' : 'No priced tests available'}</option>{pricedLabItems.map((item) => <option key={item.id} value={item.itemName}>{item.itemName} · {formatKES(item.unitPrice)}{suggestedLabTests.includes(item.itemName) ? ' — commonly considered' : ''}</option>)}</select></label>
           <label className="field-label">Priority<select name="labPriority" defaultValue="Routine"><option>Routine</option><option>Urgent</option><option>Critical</option></select></label>
           {pricedLabItems.length === 0 && <p className="symptom-help">Ask an administrator to add laboratory tests and prices before ordering.</p>}
-          {awaitingPharmacy && <p className="symptom-help">Prescription is with pharmacy. Wait for the pharmacist to confirm dispensing.</p>}
-          <button className="secondary-button action-button" type="submit" disabled={labOrderPending || pricedLabItems.length === 0 || awaitingPharmacy}>{labOrderPending ? 'Sending…' : 'Send selected test to lab'}</button>
+          {selectedPatient.labResult && <p className="symptom-help" style={{background: '#e8f5e9', padding: '8px', borderRadius: '4px'}}>✓ Lab results received. You can now prescribe treatment below.</p>}
+          {selectedPatient.status?.includes('Waiting for lab') && <p className="symptom-help" style={{background: '#fff3e0', padding: '8px', borderRadius: '4px'}}>⏳ Waiting for lab results. Test will appear in clinician queue when complete.</p>}
+          {awaitingPharmacy && <p className="symptom-help" style={{background: '#e1f5fe', padding: '8px', borderRadius: '4px'}}>💊 Prescription sent to pharmacy. Patient will collect medicines there.</p>}
+          <button className="secondary-button action-button" type="submit" disabled={labOrderPending || pricedLabItems.length === 0 || awaitingPharmacy || selectedPatient.labResult}>{labOrderPending ? 'Sending…' : selectedPatient.labResult ? 'Lab result received' : 'Send test to laboratory'}</button>
         </form>
         <form className="inline-form prescription-form" onSubmit={sendPrescription}>
           <p className="action-label">PRESCRIBE MEDICINES</p>
@@ -1620,32 +1674,77 @@ function App() {
           {prescriptionError && <p className="form-error" role="alert">{prescriptionError}</p>}
           {pricedMedicineItems.length === 0 && <p className="symptom-help">Note: No medicine prices configured. Ask administrator to add prices for billing.</p>}
           <button type="button" className="text-button" onClick={() => setPrescriptionLines((current) => [...current, createPrescriptionLine()])}>+ Add another medicine</button>
-          <button className="secondary-button action-button" type="submit" disabled={prescriptionPending || awaitingPharmacy}>{prescriptionPending ? 'Sending…' : 'Send prescription to pharmacy'}</button>
+          <button className="secondary-button action-button" type="submit" disabled={prescriptionPending || awaitingPharmacy}>{prescriptionPending ? 'Sending…' : awaitingPharmacy ? 'Already sent to pharmacy' : 'Send prescription to pharmacy → Patient goes to pharmacy'}</button>
         </form>
         <div className="route-block"><label className="field-label">Refer to department<select value={routeDepartment} onChange={(event) => setRouteDepartment(event.target.value)}>{departments.filter(({ id, group }) => group === 'Specialist services' || id === 'emergency').map(({ id, label }) => <option value={id} key={id}>{label}</option>)}</select></label><button className="secondary-button action-button" onClick={routeForService}>Create referral</button></div>
         <div className="route-block"><label className="field-label">Admit to ward<select value={admitWard} onChange={(event) => setAdmitWard(event.target.value)}>{departments.filter(({ group }) => group === 'Inpatient').map(({ id, label }) => <option value={id} key={id}>{label}</option>)}</select></label><button className="secondary-button action-button" onClick={admitPatient}>Admit patient</button></div>
         <button className="text-button" onClick={dischargePatient}>Complete visit and discharge</button>
       </>
     );
-    if (selectedPatient.department === 'laboratory') return <><p className="action-label">LABORATORY</p><div className="order-box"><span>Requested test</span><strong>{selectedPatient.labOrder}</strong><small>For {selectedPatient.name} · Ordered by {selectedPatient.doctor}</small><small>Test price: {formatKES(selectedPatient.labOrderPrice)}</small></div>{selectedPatient.symptoms?.length > 0 && <div className="complaint-box"><span>Reported symptoms</span><p>{selectedPatient.symptoms.join(', ')}{selectedPatient.symptomNotes ? ` — ${selectedPatient.symptomNotes}` : ''}</p></div>}<form className="inline-form" onSubmit={saveLabResult}><label className="field-label">Result / interpretation<textarea rows="3" value={labResult} onChange={(event) => setLabResult(event.target.value)} placeholder="Enter result and relevant notes" required /></label><button className="primary-button action-button" type="submit" disabled={labOrderPending}>{labOrderPending ? 'Saving…' : 'Save result'}</button></form>{labOrderError && <p className="form-error" role="alert">{labOrderError}</p>}</>;
+    if (selectedPatient.department === 'laboratory') return (
+      <>
+        <p className="action-label">LABORATORY WORKFLOW</p>
+        <div className="order-box">
+          <span>Test Requested</span>
+          <strong>{selectedPatient.labOrder}</strong>
+          <small>Patient: {selectedPatient.name} ({selectedPatient.age} years, {selectedPatient.sex})</small>
+          <small>Ordered by: {selectedPatient.doctor}</small>
+          <small>Test price: {formatKES(selectedPatient.labOrderPrice)}</small>
+        </div>
+        {selectedPatient.symptoms?.length > 0 && (
+          <div className="complaint-box">
+            <span>Reported symptoms</span>
+            <p>{selectedPatient.symptoms.join(', ')}{selectedPatient.symptomNotes ? ` — ${selectedPatient.symptomNotes}` : ''}</p>
+          </div>
+        )}
+        <form className="inline-form" onSubmit={saveLabResult}>
+          <label className="field-label">Test Result & Interpretation
+            <textarea 
+              rows="4" 
+              value={labResult} 
+              onChange={(event) => setLabResult(event.target.value)} 
+              placeholder="Enter test result, findings, and clinical interpretation. This will be sent back to the clinician." 
+              required 
+            />
+          </label>
+          <p className="symptom-help" style={{background: '#e8f5e9', padding: '8px', borderRadius: '4px', marginTop: '8px'}}>
+            ℹ️ After saving, results will be sent back to <strong>{selectedPatient.doctor}</strong> for review and treatment prescription
+          </p>
+          <button className="primary-button action-button" type="submit" disabled={labOrderPending}>
+            {labOrderPending ? 'Saving…' : 'Save result → Send to clinician'}
+          </button>
+        </form>
+        {labOrderError && <p className="form-error" role="alert">{labOrderError}</p>}
+      </>
+    );
     if (selectedPatient.department === 'pharmacy') {
       const prescriptions = selectedPatient.prescriptions || [];
       const total = prescriptions.reduce((sum, prescription) => sum + Number(prescription.unitPrice || 0) * prescription.quantity, 0);
       const hasUnpricedMedicine = prescriptions.some((prescription) => prescription.unitPrice === null || prescription.unitPrice === undefined);
       return <>
-        <p className="action-label">PRESCRIBED MEDICINES</p>
+        <p className="action-label">PHARMACY WORKFLOW - DISPENSE MEDICINES</p>
+        <div className="order-box" style={{background: '#e1f5fe', padding: '12px', marginBottom: '12px'}}>
+          <span style={{color: '#01579b'}}>Patient Information</span>
+          <strong>{selectedPatient.name} ({selectedPatient.age} years, {selectedPatient.sex})</strong>
+          <small>Prescribed by: {selectedPatient.doctor}</small>
+        </div>
+        <p style={{fontSize: '13px', marginBottom: '12px', color: '#666'}}>
+          📋 Review prescription, collect payment, and dispense medicines. Patient will then go home.
+        </p>
         {prescriptions.map((prescription) => <div className="prescription-summary" key={prescription.id}>
           <strong>{prescription.drugName}</strong>
           <span>{prescription.dosage} · {prescription.frequency} · {prescription.route} · {prescription.duration}</span>
-          {prescription.instructions && <small>{prescription.instructions}</small>}
-          <span>Quantity {prescription.quantity} · {formatKES(prescription.unitPrice)} each</span>
+          {prescription.instructions && <small>Instructions: {prescription.instructions}</small>}
+          <span>Quantity {prescription.quantity} × {formatKES(prescription.unitPrice)}</span>
           <strong className="prescription-line-total">{formatKES(Number(prescription.unitPrice || 0) * prescription.quantity)}</strong>
         </div>)}
-        <div className="billing-total"><span>Prescription total</span><strong>{formatKES(total)}</strong></div>
-        <p className="symptom-help">Record payment received here. This demo does not connect to a payment gateway.</p>
-        <label className="field-label">Payment received by<select value={pharmacyPaymentMethod} onChange={(event) => setPharmacyPaymentMethod(event.target.value)}><option>Cash</option><option>M-Pesa</option></select></label>
+        <div className="billing-total"><span>Total Amount Due</span><strong>{formatKES(total)}</strong></div>
+        <label className="field-label">Payment Method<select value={pharmacyPaymentMethod} onChange={(event) => setPharmacyPaymentMethod(event.target.value)}><option>Cash</option><option>M-Pesa</option><option>Bank Card</option><option>Insurance</option></select></label>
         {prescriptionError && <p className="form-error" role="alert">{prescriptionError}</p>}
-        <button className="primary-button action-button" onClick={dispenseMedication} disabled={prescriptionPending || prescriptions.length === 0 || hasUnpricedMedicine || total <= 0}>{prescriptionPending ? 'Saving…' : 'Record payment and dispense'}</button>
+        <p className="symptom-help" style={{background: '#e8f5e9', padding: '8px', borderRadius: '4px', marginTop: '8px'}}>
+          ✓ After dispensing, the patient's visit is complete and they can go home
+        </p>
+        <button className="primary-button action-button" onClick={dispenseMedication} disabled={prescriptionPending || prescriptions.length === 0 || hasUnpricedMedicine || total <= 0}>{prescriptionPending ? 'Processing…' : `Collect ${formatKES(total)} & Dispense → Patient goes home`}</button>
       </>;
     }
     if (['maternity', 'pediatric', 'male-ward', 'female-ward'].includes(selectedPatient.department)) return <><p className="action-label">INPATIENT CARE</p><div className="order-box"><span>Ward status</span><strong>{selectedPatient.status}</strong></div><button className="primary-button action-button" onClick={dischargePatient}>Discharge patient</button></>;
