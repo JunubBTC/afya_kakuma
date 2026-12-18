@@ -314,14 +314,20 @@ function App() {
 
     async function loadBillingCatalog() {
       try {
+        console.log('[CATALOG] Loading billing catalog...');
         const response = await fetch('/api/billing/catalog');
         const data = await response.json();
+        console.log('[CATALOG] Response:', data);
         if (!response.ok) throw new Error(data.error || 'Unable to load prices');
         if (active) {
           setCatalogItems(data.items);
           setCatalogError('');
+          console.log('[CATALOG] Loaded', data.items.length, 'items');
+          console.log('[CATALOG] Medicines:', data.items.filter(i => i.category === 'Medicine').length);
+          console.log('[CATALOG] Lab tests:', data.items.filter(i => i.category === 'Laboratory').length);
         }
       } catch (error) {
+        console.error('[CATALOG] Error loading catalog:', error);
         if (active) setCatalogError(error.message || 'Unable to load billing catalogue');
       }
     }
@@ -1650,6 +1656,20 @@ function App() {
         </form>
         <form className="inline-form prescription-form" onSubmit={sendPrescription}>
           <p className="action-label">PRESCRIBE MEDICINES</p>
+          {pricedMedicineItems.length === 0 && (
+            <div style={{background: '#fff3e0', border: '2px solid #ff9800', padding: '16px', borderRadius: '8px', marginBottom: '16px'}}>
+              <p style={{margin: 0, fontSize: '14px', color: '#e65100', fontWeight: 'bold'}}>⚠️ No Medicines Available</p>
+              <p style={{margin: '8px 0 0 0', fontSize: '13px', color: '#666'}}>
+                Ask an administrator to add medicines and prices in the Admin Dashboard → Prices & Catalog section.
+              </p>
+            </div>
+          )}
+          {catalogError && (
+            <div style={{background: '#ffebee', border: '2px solid #f44336', padding: '16px', borderRadius: '8px', marginBottom: '16px'}}>
+              <p style={{margin: 0, fontSize: '14px', color: '#c62828', fontWeight: 'bold'}}>❌ Error Loading Medicines</p>
+              <p style={{margin: '8px 0 0 0', fontSize: '13px', color: '#666'}}>{catalogError}</p>
+            </div>
+          )}
           {prescriptionLines.map((line, index) => {
             const selectedMedicine = pricedMedicineItems.find((item) => item.id === line.catalogItemId);
             return <div className="prescription-line" key={`prescription-${index}`}>
@@ -1659,22 +1679,21 @@ function App() {
                   {pricedMedicineItems.map((item) => <option key={item.id} value={item.id}>{item.itemName} · {formatKES(item.unitPrice)}</option>)}
                 </select></label>
               ) : (
-                <label className="field-label form-wide">Medicine Name<input required maxLength="200" value={line.drugName} placeholder="Enter medicine name" onChange={(event) => setPrescriptionLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, drugName: event.target.value } : item))} /></label>
+                <label className="field-label form-wide">Medicine Name<input disabled value="" placeholder="No medicines available - Contact administrator" /></label>
               )}
-              <label className="field-label">Dose<input required maxLength="200" value={line.dosage} placeholder="e.g. 1 tablet" onChange={(event) => setPrescriptionLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, dosage: event.target.value } : item))} /></label>
-              <label className="field-label">Frequency<input required maxLength="200" value={line.frequency} placeholder="e.g. twice daily" onChange={(event) => setPrescriptionLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, frequency: event.target.value } : item))} /></label>
-              <label className="field-label">Route<select value={line.route} onChange={(event) => setPrescriptionLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, route: event.target.value } : item))}><option>Oral</option><option>Topical</option><option>Inhaled</option><option>Intramuscular</option><option>Intravenous</option><option>Other</option></select></label>
-              <label className="field-label">Duration<input required maxLength="80" value={line.duration} placeholder="e.g. 5 days" onChange={(event) => setPrescriptionLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, duration: event.target.value } : item))} /></label>
-              <label className="field-label">Quantity<input required type="number" min="1" max="10000" value={line.quantity} onChange={(event) => setPrescriptionLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, quantity: Number(event.target.value) } : item))} /></label>
-              <label className="field-label form-wide">Instructions<input maxLength="1000" value={line.instructions} placeholder="Optional instructions" onChange={(event) => setPrescriptionLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, instructions: event.target.value } : item))} /></label>
-              {selectedMedicine && <p className="prescription-price">Admin-set unit price: <strong>{formatKES(selectedMedicine.unitPrice)}</strong></p>}
-              {prescriptionLines.length > 1 && <button type="button" className="text-button prescription-remove" onClick={() => setPrescriptionLines((current) => current.filter((_, itemIndex) => itemIndex !== index))}>Remove medicine</button>}
+              <label className="field-label">Dose<input required maxLength="200" value={line.dosage} placeholder="e.g. 1 tablet" disabled={pricedMedicineItems.length === 0} onChange={(event) => setPrescriptionLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, dosage: event.target.value } : item))} /></label>
+              <label className="field-label">Frequency<input required maxLength="200" value={line.frequency} placeholder="e.g. twice daily" disabled={pricedMedicineItems.length === 0} onChange={(event) => setPrescriptionLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, frequency: event.target.value } : item))} /></label>
+              <label className="field-label">Route<select value={line.route} disabled={pricedMedicineItems.length === 0} onChange={(event) => setPrescriptionLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, route: event.target.value } : item))}><option>Oral</option><option>Topical</option><option>Inhaled</option><option>Intramuscular</option><option>Intravenous</option><option>Other</option></select></label>
+              <label className="field-label">Duration<input required maxLength="80" value={line.duration} placeholder="e.g. 5 days" disabled={pricedMedicineItems.length === 0} onChange={(event) => setPrescriptionLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, duration: event.target.value } : item))} /></label>
+              <label className="field-label">Quantity<input required type="number" min="1" max="10000" value={line.quantity} disabled={pricedMedicineItems.length === 0} onChange={(event) => setPrescriptionLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, quantity: Number(event.target.value) } : item))} /></label>
+              <label className="field-label form-wide">Instructions<input maxLength="1000" value={line.instructions} placeholder="Optional instructions" disabled={pricedMedicineItems.length === 0} onChange={(event) => setPrescriptionLines((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, instructions: event.target.value } : item))} /></label>
+              {selectedMedicine && <p className="prescription-price">Unit price: <strong>{formatKES(selectedMedicine.unitPrice)}</strong></p>}
+              {prescriptionLines.length > 1 && <button type="button" className="text-button prescription-remove" onClick={() => setPrescriptionLines((current) => current.filter((_, itemIndex) => itemIndex !== index))} disabled={pricedMedicineItems.length === 0}>Remove medicine</button>}
             </div>;
           })}
           {prescriptionError && <p className="form-error" role="alert">{prescriptionError}</p>}
-          {pricedMedicineItems.length === 0 && <p className="symptom-help">Note: No medicine prices configured. Ask administrator to add prices for billing.</p>}
-          <button type="button" className="text-button" onClick={() => setPrescriptionLines((current) => [...current, createPrescriptionLine()])}>+ Add another medicine</button>
-          <button className="secondary-button action-button" type="submit" disabled={prescriptionPending || awaitingPharmacy}>{prescriptionPending ? 'Sending…' : awaitingPharmacy ? 'Already sent to pharmacy' : 'Send prescription to pharmacy → Patient goes to pharmacy'}</button>
+          <button type="button" className="text-button" onClick={() => setPrescriptionLines((current) => [...current, createPrescriptionLine()])} disabled={pricedMedicineItems.length === 0}>+ Add another medicine</button>
+          <button className="secondary-button action-button" type="submit" disabled={prescriptionPending || awaitingPharmacy || pricedMedicineItems.length === 0}>{prescriptionPending ? 'Sending…' : awaitingPharmacy ? 'Already sent to pharmacy' : pricedMedicineItems.length === 0 ? 'No medicines available' : 'Send prescription to pharmacy → Patient goes to pharmacy'}</button>
         </form>
         <div className="route-block"><label className="field-label">Refer to department<select value={routeDepartment} onChange={(event) => setRouteDepartment(event.target.value)}>{departments.filter(({ id, group }) => group === 'Specialist services' || id === 'emergency').map(({ id, label }) => <option value={id} key={id}>{label}</option>)}</select></label><button className="secondary-button action-button" onClick={routeForService}>Create referral</button></div>
         <div className="route-block"><label className="field-label">Admit to ward<select value={admitWard} onChange={(event) => setAdmitWard(event.target.value)}>{departments.filter(({ group }) => group === 'Inpatient').map(({ id, label }) => <option value={id} key={id}>{label}</option>)}</select></label><button className="secondary-button action-button" onClick={admitPatient}>Admit patient</button></div>
