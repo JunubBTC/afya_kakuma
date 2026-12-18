@@ -20,18 +20,32 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       async authorize(credentials) {
         const email = String(credentials?.email || '').trim().toLowerCase();
         const password = String(credentials?.password || '');
-        if (!email || !password) return null;
+        
+        console.log('[AUTH] Login attempt for:', email);
+        
+        if (!email || !password) {
+          console.log('[AUTH] Missing email or password');
+          return null;
+        }
 
         try {
           const user = await prisma.user.findUnique({ where: { email } });
+          
+          console.log('[AUTH] User found:', !!user, 'Status:', user?.status);
+          
           if (!user || user.status !== 'Active') {
             if (user?.deactivationReason === 'LOGIN_ATTEMPTS') {
+              console.log('[AUTH] Account deactivated');
               throw new AccountDeactivatedSignin();
             }
+            console.log('[AUTH] User not found or not active');
             return null;
           }
 
-          if (await compare(password, user.password)) {
+          const passwordMatch = await compare(password, user.password);
+          console.log('[AUTH] Password match:', passwordMatch);
+          
+          if (passwordMatch) {
             if (user.failedLoginAttempts > 0) {
               await prisma.user.updateMany({
                 where: { id: user.id, status: 'Active' },
@@ -96,6 +110,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   },
   secret: process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET,
   pages: { signIn: '/login' },
+  debug: true,
   callbacks: {
     jwt({ token, user }) {
       if (user) {

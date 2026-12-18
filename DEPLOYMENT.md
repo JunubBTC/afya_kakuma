@@ -87,9 +87,9 @@ API_PORT=10000
 NODE_ENV=production
 
 # Admin Account (Initial Setup)
-ADMIN_NAME=Facility Administrator
-ADMIN_EMAIL=uhuribhang211@gmail.com
-ADMIN_PASSWORD=Sky5C1@EendO5M633A6m4Tq$RkD
+ADMIN_NAME=admin
+ADMIN_EMAIL=admin
+ADMIN_PASSWORD=your admin password
 
 # Authentication (CRITICAL - Update URLs)
 NEXTAUTH_URL=https://afyakakumawebapp.onrender.com/api/auth
@@ -111,13 +111,19 @@ KEML_FILE_PATH=packages/db/seed.js
 
 **Build Command**:
 ```bash
-npm install && npm run build
+npm ci && npm run db:generate && npm run build
 ```
 
 **Start Command**:
 ```bash
-npm run start
+npm run start --workspace=afya-kakuma-auth
 ```
+
+**Important Notes**:
+- Use `npm ci` instead of `npm install` for reproducible builds
+- Include `db:generate` to create Prisma client
+- Build compiles both web and auth workspaces
+- Start command runs only the auth service (Next.js API/Auth server)
 
 ### Render Service Configuration
 

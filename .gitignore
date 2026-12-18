@@ -19,6 +19,14 @@
 *.tsbuildinfo
 *.log
 
+# Vite build copied to Next.js public (generated during build)
+platforms/web_app/apps/auth/public/
+
 # Operating system files
 .DS_Store
 Thumbs.db
+
+DEPLOYMENT.md
+RENDER_CORRECT_CONFIG.md
+RENDER_SETUP_CHECKLIST.md
+RENDER_FIX.md

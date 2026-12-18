@@ -47,13 +47,15 @@ Review and ensure these are set in Render dashboard:
 ### Build Configuration
 **Build Command**:
 ```bash
-npm install && npm run build
+npm ci && npm run db:generate && npm run build
 ```
 
 **Start Command**:
 ```bash
-npm run start
+npm run start --workspace=afya-kakuma-auth
 ```
+
+**Note**: The build command uses `npm ci` (clean install) to ensure all workspace dependencies are installed correctly. `db:generate` creates the Prisma client needed by the application. We start only the auth workspace as it serves both API and authentication.
 
 ### Advanced Settings
 - [ ] **Auto-Deploy**: Enable for automatic deployments

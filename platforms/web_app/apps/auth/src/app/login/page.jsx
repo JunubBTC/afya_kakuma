@@ -12,15 +12,26 @@ export default function LoginPage() {
     setPending(true);
     setError('');
     const form = new FormData(event.currentTarget);
+    
+    console.log('Attempting login with:', form.get('email'));
+    
     const result = await signIn('credentials', {
       email: form.get('email'),
       password: form.get('password'),
       redirect: false,
     });
+    
+    console.log('Login result:', result);
+    
     if (result?.code === 'account-deactivated') {
       setError('This account has been deactivated after three incorrect password attempts. Contact an administrator to restore access.');
-    } else if (result?.error) setError('Email or password is incorrect.');
-    else window.location.assign('/');
+    } else if (result?.error) {
+      setError('Email or password is incorrect.');
+    } else if (result?.ok) {
+      window.location.assign('/');
+    } else {
+      setError('Login failed. Please try again.');
+    }
     setPending(false);
   }
 

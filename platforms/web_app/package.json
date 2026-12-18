@@ -9,7 +9,7 @@
   ],
   "scripts": {
     "dev": "npm run db:generate && turbo run dev",
-    "build": "npm run db:generate && turbo run build",
+    "build": "npm run db:generate && turbo run build --filter=afya-kakuma-web --filter=afya-kakuma-auth",
     "lint": "turbo run lint",
     "test": "turbo run test",
     "db:generate": "npm run generate --workspace=afya-kakuma-db",

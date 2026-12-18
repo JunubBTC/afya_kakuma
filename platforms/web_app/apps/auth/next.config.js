@@ -10,6 +10,19 @@ const nextConfig = {
   images: {
     domains: ['localhost', '127.0.0.1'],
   },
+  async rewrites() {
+    return [
+      // Serve Vite app static files
+      {
+        source: '/',
+        destination: '/app.html',
+      },
+      {
+        source: '/:path((?!api|_next|app.html).*)',
+        destination: '/app.html',
+      },
+    ];
+  },
   async headers() {
     return [
       {
